@@ -1,13 +1,12 @@
 package com.hermitech.cortexboard.mcp
 
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
+import kotlin.concurrent.thread
 
 /** Reading remote responses without letting a server make us hold unbounded text. */
 object BoundedIo {
@@ -41,16 +40,20 @@ object BoundedIo {
      * Reads one line of at most [maxChars] characters (LF, CRLF or CR ends it).
      * Returns null at end of stream; throws once the line would pass the cap, before it is held.
      */
-    fun readLineCapped(r: BufferedReader, maxChars: Int): String? {
+    fun readLineCapped(r: BufferedReader, maxChars: Int): String? = readLineWithEnding(r, maxChars)?.first
+
+    /** Like [readLineCapped], also giving how many characters the line ending used (0, 1 or 2). */
+    internal fun readLineWithEnding(r: BufferedReader, maxChars: Int): Pair<String, Int>? {
         val sb = StringBuilder()
         while (true) {
             val c = r.read()
-            if (c < 0) return if (sb.isEmpty()) null else sb.toString()
-            if (c == '\n'.code) return sb.toString()
+            if (c < 0) return if (sb.isEmpty()) null else sb.toString() to 0
+            if (c == '\n'.code) return sb.toString() to 1
             if (c == '\r'.code) {
                 r.mark(1)
-                if (r.read() != '\n'.code) r.reset()
-                return sb.toString()
+                if (r.read() == '\n'.code) return sb.toString() to 2
+                r.reset()
+                return sb.toString() to 1
             }
             if (sb.length >= maxChars) throw IOException("response line longer than the ${MAX_RESPONSE_CHARS shr 20} MB limit")
             sb.append(c.toChar())
@@ -59,15 +62,16 @@ object BoundedIo {
 
     /**
      * Reads a Server-Sent Events response until the JSON-RPC message with [wantId] arrives.
-     * Every character read, blank lines included, counts toward [maxChars], so a server that
+     * Every character read, blank lines and both characters of a CRLF included, counts toward [maxChars], so a server that
      * streams endless empty lines or comments still hits the limit.
      */
     fun readSseResponse(r: BufferedReader, wantId: String?, maxChars: Int): JSONObject? {
         val data = StringBuilder()
         var total = 0L
         while (true) {
-            val line = readLineCapped(r, (maxChars - total).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) ?: break
-            total += line.length + 1
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("request cancelled")
+            val (line, ending) = readLineWithEnding(r, (maxChars - total).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) ?: break
+            total += line.length + ending
             if (total > maxChars) throw IOException("response larger than ${maxChars shr 20} MB")
             when {
                 line.startsWith("data:") -> data.append(line.removePrefix("data:").trimStart())
@@ -82,14 +86,21 @@ object BoundedIo {
     }
 
     /**
-     * Runs blocking network work so that cancelling the coroutine (a timeout, a closed screen)
-     * calls [close]. A blocked socket read ignores coroutine cancellation and thread interrupts;
-     * closing the connection is what makes it return.
+     * Runs blocking network work on its own thread so that cancelling the coroutine (a timeout,
+     * a closed screen) returns to the caller at once, whatever the socket is doing.
+     *
+     * On cancel, [close] runs on a separate thread (some HTTP stacks make disconnect wait for the
+     * stuck read) and the worker is interrupted; [readSseResponse] stops at the next line, and the
+     * connection's own read timeout ends a read that never returns. The caller never waits for it.
      */
-    suspend fun <T> closeOnCancel(close: () -> Unit, block: () -> T): T = coroutineScope {
-        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() } finally { runCatching(close) }
+    suspend fun <T> closeOnCancel(close: () -> Unit, block: () -> T): T = suspendCancellableCoroutine { cont ->
+        val worker = thread(name = "cortex-uplink-io", isDaemon = true) {
+            val result = runCatching(block)
+            if (cont.isActive) cont.resumeWith(result)
         }
-        try { block() } finally { closer.cancel() }
+        cont.invokeOnCancellation {
+            worker.interrupt()
+            thread(name = "cortex-uplink-close", isDaemon = true) { runCatching(close) }
+        }
     }
 }
