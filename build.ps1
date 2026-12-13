@@ -39,6 +39,7 @@ param(
 $ProjectSlug = 'cortexboard'
 $NeedGb = 15
 $JdkMajor = 17
+$JdkExact = $true   # app/build.gradle.kts sets jvmToolchain(17)
 $CmdlineToolsBuild = '13114758'
 $NdkVersion = '29.0.13113456'
 $CmakeVersion = '3.31.6'
@@ -77,6 +78,21 @@ function Run($exe, [string[]]$argList) {
 }
 
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x64' }
+
+# local.properties is read as ISO-8859-1: characters outside ASCII are written as \uXXXX.
+function ConvertTo-PropertiesValue([string]$value) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in ($value -replace '\\', '/').ToCharArray()) {
+        if ([int]$ch -gt 126) { [void]$sb.AppendFormat('\u{0:x4}', [int]$ch) }
+        elseif ($ch -eq ':') { [void]$sb.Append('\:') }
+        else { [void]$sb.Append($ch) }
+    }
+    return $sb.ToString()
+}
+function ConvertFrom-PropertiesValue([string]$value) {
+    $v = [regex]::Replace($value, '\\u([0-9a-fA-F]{4})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
+    return ($v -replace '\\:', ':' -replace '\\\\', '\')
+}
 
 # ---- 0. Preflight --------------------------------------------------------------
 Log "Checking this computer"
@@ -138,7 +154,9 @@ function Find-Jdk {
     }
     foreach ($dir in $candidates) {
         if (-not $dir) { continue }
-        if ((Get-JavaMajor (Join-Path $dir 'bin\java.exe')) -ge $JdkMajor) { return $dir }
+        $major = Get-JavaMajor (Join-Path $dir 'bin\java.exe')
+        # Projects with a Gradle toolchain need exactly that JDK; others accept newer ones.
+        if (($JdkExact -and $major -eq $JdkMajor) -or (-not $JdkExact -and $major -ge $JdkMajor)) { return $dir }
     }
     return $null
 }
@@ -147,9 +165,9 @@ $JdkHome = Find-Jdk
 if ($JdkHome) {
     Ok "JDK at $JdkHome"
 } elseif ($CheckOnly) {
-    Warn "No JDK $JdkMajor+ found. A build would download a portable Temurin $JdkMajor into .tools\jdk."
+    Warn "No suitable JDK $JdkMajor found. A build would download a portable Temurin $JdkMajor into .tools\jdk."
 } else {
-    Log "No JDK $JdkMajor+ found. Downloading portable Temurin $JdkMajor into .tools\jdk"
+    Log "No suitable JDK $JdkMajor found. Downloading portable Temurin $JdkMajor into .tools\jdk"
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("$ProjectSlug-jdk-" + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     $zip = Join-Path $tmp 'jdk.zip'
@@ -174,7 +192,7 @@ $Sdk = $env:ANDROID_HOME
 if (-not $Sdk) { $Sdk = $env:ANDROID_SDK_ROOT }
 if (-not $Sdk -and (Test-Path 'local.properties')) {
     $line = Get-Content 'local.properties' | Where-Object { $_ -like 'sdk.dir=*' } | Select-Object -First 1
-    if ($line) { $Sdk = ($line.Substring(8) -replace '\\:', ':' -replace '\\\\', '\') }
+    if ($line) { $Sdk = ConvertFrom-PropertiesValue $line.Substring(8) }
 }
 if (-not $Sdk) { $Sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if ($Sdk -match ' ') { Warn "The Android SDK path has a space ($Sdk). The NDK and CMake can fail on such paths; set ANDROID_HOME to a path without spaces if the build fails." }
@@ -304,6 +322,12 @@ if ($CheckOnly) {
     exit 0
 }
 if ($haveTag -ne $LlamaTag) {
+    # A checkout this script didn't make may hold your own work: keep it beside the new one.
+    if ((Test-Path $llama) -and -not (Test-Path $stampFile)) {
+        $backup = "$llama.backup-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        Move-Item $llama $backup
+        Warn "third_party\llama.cpp was not at $LlamaTag. It was moved to $backup (nothing deleted)."
+    }
     $partial = "$llama.partial"
     if (Test-Path $partial) { Remove-Item $partial -Recurse -Force }
     New-Item -ItemType Directory -Path (Join-Path $Root 'third_party') -Force | Out-Null
@@ -353,19 +377,12 @@ if ($BundleModel) {
     $buildModelName = $ModelName
     $flavor = $ModelName
 } else {
-    # A lite APK must not pick up weights left over from an earlier bundled build.
-    if (Test-Path $Asset) {
-        New-Item -ItemType Directory -Path (Join-Path $Root '.tools') -Force | Out-Null
-        $parked = Join-Path $Root '.tools\model.gguf.parked'
-        Move-Item $Asset $parked -Force
-        Log "Lite build: set aside the bundled model for this build"
-    }
     $buildModelName = 'none'
     $flavor = 'lite'
 }
 
 # ---- 6. Build ----------------------------------------------------------------
-Set-Content -Path 'local.properties' -Value ("sdk.dir=" + ($Sdk -replace '\\', '/')) -Encoding ASCII
+Set-Content -Path 'local.properties' -Value ("sdk.dir=" + (ConvertTo-PropertiesValue $Sdk)) -Encoding ASCII
 $version = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
 $versionCode = [int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 10)
 
@@ -374,6 +391,14 @@ if ($Clean) { $tasks += 'clean' }
 if (-not $SkipTests) { $tasks += 'testReleaseUnitTest' }
 $tasks += 'assembleRelease'
 try {
+    # A lite APK must not pick up weights left over from an earlier bundled build. Parking happens
+    # inside try so the model is always put back, whatever stops the build.
+    if (-not $BundleModel -and (Test-Path $Asset)) {
+        New-Item -ItemType Directory -Path (Join-Path $Root '.tools') -Force | Out-Null
+        $parked = Join-Path $Root '.tools\model.gguf.parked'
+        Move-Item $Asset $parked -Force
+        Log "Lite build: set aside the bundled model for this build"
+    }
     Invoke-Gradle ($tasks + @('--console=plain', "-PmodelName=$buildModelName", "-PmodelUrl=$ModelUrl",
         "-PversionName=$version-local", "-PversionCode=$versionCode"))
 } finally {

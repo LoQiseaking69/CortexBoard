@@ -80,9 +80,11 @@ object BridgeHttp {
 
     private fun readLine(input: InputStream): String? {
         val buf = ByteArrayOutputStream()
+        var consumed = 0 // every byte counts, CRs included, so a stream of CRs can't run forever
         while (true) {
             val b = input.read()
             if (b < 0) return if (buf.size() == 0) null else buf.toString("UTF-8")
+            if (++consumed > MAX_LINE + 2) return null
             if (b == '\n'.code) break
             if (b != '\r'.code) buf.write(b)
             if (buf.size() > MAX_LINE) return null

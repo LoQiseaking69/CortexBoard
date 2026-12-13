@@ -26,6 +26,8 @@ class BridgeHttpTest {
         val many = (1..100).joinToString("") { "X-$it: y\r\n" }
         assertNull(BridgeHttp.readHead(stream("POST /mcp HTTP/1.1\r\n$many\r\n")))
         assertNull(BridgeHttp.readHead(stream("POST /" + "a".repeat(9000) + " HTTP/1.1\r\n\r\n")))
+        // A stream of carriage returns counts toward the line limit too.
+        assertNull(BridgeHttp.readHead(stream("POST /mcp HTTP/1.1\r\nX: " + "\r".repeat(20_000) + "\n\r\n")))
     }
 
     @Test fun bodyLimits() {

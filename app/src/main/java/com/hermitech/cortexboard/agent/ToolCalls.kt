@@ -13,7 +13,6 @@ object ToolCalls {
     private val CALL_BLOCK = Regex("<tool_call>.*?(</tool_call>|$)", RegexOption.DOT_MATCHES_ALL)
     private val FENCE = Regex("```(?:json)?\\s*(\\{.*?\\})\\s*```", RegexOption.DOT_MATCHES_ALL)
     private val TRAILING_COMMA = Regex(",\\s*([\\}\\]])")
-    private val TOOL_NAME = Regex("^[A-Za-z0-9_.-]{1,200}$")
 
     /** Text to show the user: reasoning and tool-call blocks removed. */
     fun visible(raw: String): String = ChatML.stripThinking(raw).replace(CALL_BLOCK, "")
@@ -40,8 +39,9 @@ object ToolCalls {
         return blocks.mapNotNull { b ->
             val o = lenientJson(b) ?: return@mapNotNull null
             val name = o.optString("name").ifBlank { o.optJSONObject("function")?.optString("name").orEmpty() }.trim()
-            // Reject garbage names (whole sentences, markup) instead of sending them to the hub.
-            if (!TOOL_NAME.matches(name)) return@mapNotNull null
+            // Any non-blank name goes on to the hub: an unknown one comes back as a tool error the
+            // model can read and correct, rather than silently ending the turn.
+            if (name.isEmpty()) return@mapNotNull null
             val rawArgs = o.opt("arguments") ?: o.opt("parameters") ?: o.optJSONObject("function")?.opt("arguments")
             val args = when (rawArgs) {
                 is JSONObject -> rawArgs

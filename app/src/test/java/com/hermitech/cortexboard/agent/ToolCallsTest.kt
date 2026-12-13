@@ -53,8 +53,15 @@ class ToolCallsTest {
         assertEquals("Plan", args.getString("title"))
     }
 
-    @Test fun rejectsGarbageNamesAndBrokenJson() {
-        assertTrue(ToolCalls.parse("<tool_call>{\"name\":\"delete everything now\",\"arguments\":{}}</tool_call>").isEmpty())
+    @Test fun oddNamesReachTheHubSoTheModelGetsAnError() {
+        // The hub answers "unknown tool" for this, which the model can read and fix.
+        assertEquals("search notes", ToolCalls.parse("<tool_call>{\"name\":\"search notes\",\"arguments\":{}}</tool_call>").single().first)
+        assertEquals("a".repeat(190) + "__search_notes",
+            ToolCalls.parse("<tool_call>{\"name\":\"${"a".repeat(190)}__search_notes\"}</tool_call>").single().first)
+    }
+
+    @Test fun rejectsBlankNamesAndBrokenJson() {
+        assertTrue(ToolCalls.parse("<tool_call>{\"name\":\"  \",\"arguments\":{}}</tool_call>").isEmpty())
         assertTrue(ToolCalls.parse("<tool_call>not json at all</tool_call>").isEmpty())
         assertNull(ToolCalls.lenientJson("no braces"))
     }

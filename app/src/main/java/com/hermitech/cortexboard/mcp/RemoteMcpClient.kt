@@ -100,7 +100,7 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
                 throw SessionExpired()
             }
             if (code !in 200..299) {
-                val err = conn.errorStream?.let { readCapped(it, 4096) }.orEmpty()
+                val err = conn.errorStream?.let { BoundedIo.readPrefix(it, 4096) }.orEmpty()
                 throw IOException("HTTP $code ${err.take(200)}")
             }
             val type = conn.contentType.orEmpty()
@@ -110,9 +110,9 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
                     val data = StringBuilder()
                     var total = 0L
                     while (true) {
-                        val line = r.readLine() ?: break
-                        total += line.length
-                        if (total > MAX_RESPONSE_CHARS) throw IOException("response larger than ${MAX_RESPONSE_CHARS shr 20} MB")
+                        // Bounded read: a line with no newline can't grow past the response cap.
+                        val line = BoundedIo.readLineCapped(r, (MAX_RESPONSE_CHARS - total).coerceAtLeast(0).toInt()) ?: break
+                        total += line.length + 1
                         when {
                             line.startsWith("data:") -> data.append(line.removePrefix("data:").trimStart())
                             line.isEmpty() && data.isNotEmpty() -> {
@@ -125,7 +125,7 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
                     if (data.isNotEmpty()) runCatching { JSONObject(data.toString()) }.getOrNull() else null
                 }
             } else {
-                val body = readCapped(conn.inputStream, MAX_RESPONSE_CHARS)
+                val body = BoundedIo.readCapped(conn.inputStream, MAX_RESPONSE_CHARS)
                 if (body.isBlank()) null else JSONObject(body)
             }
         } finally {
@@ -137,18 +137,6 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
 
     companion object {
         /** A remote server can return anything; cap what we hold in memory. */
-        const val MAX_RESPONSE_CHARS = 4 shl 20
-
-        internal fun readCapped(input: java.io.InputStream, maxChars: Int): String = input.bufferedReader().use { r ->
-            val sb = StringBuilder()
-            val buf = CharArray(8192)
-            while (true) {
-                val n = r.read(buf)
-                if (n < 0) break
-                sb.append(buf, 0, n)
-                if (sb.length > maxChars) throw IOException("response larger than ${maxChars shr 20} MB")
-            }
-            sb.toString()
-        }
+        const val MAX_RESPONSE_CHARS = BoundedIo.MAX_RESPONSE_CHARS
     }
 }

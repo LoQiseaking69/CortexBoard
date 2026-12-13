@@ -77,6 +77,8 @@ case "$(uname -m)" in
   arm64|aarch64) ARCH=aarch64 ;;
   *) fail "Unsupported CPU $(uname -m)." ;;
 esac
+# NDK 29 has no Linux arm64 host tools; stop before downloading about 1 GB that can't run here.
+[[ "$OS" == linux && "$ARCH" == aarch64 ]] && fail "NDK $NDK_VERSION has no Linux arm64 host tools. Build on an x86_64 Linux machine, a Mac or Windows."
 
 # ---- 0. Preflight --------------------------------------------------------------
 free_gb="$(df -Pk "$ROOT" 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')"
@@ -103,7 +105,8 @@ find_jdk() {
   for home in "${candidates[@]}"; do
     [[ -n "$home" && -x "$home/bin/java" ]] || continue
     local v; v="$(java_major "$home/bin/java")"
-    if [[ -n "$v" && "$v" -ge "$JDK_MAJOR" ]]; then echo "$home"; return 0; fi
+    # app/build.gradle.kts sets jvmToolchain(17), so exactly JDK 17 is needed.
+    if [[ -n "$v" && "$v" -eq "$JDK_MAJOR" ]]; then echo "$home"; return 0; fi
   done
   return 1
 }
@@ -111,10 +114,10 @@ find_jdk() {
 if JDK_HOME="$(find_jdk)"; then
   log "Using JDK at $JDK_HOME"
 elif (( CHECK )); then
-  log "No JDK $JDK_MAJOR+ found; a build would download a portable Temurin $JDK_MAJOR into .tools/jdk"
+  log "No JDK $JDK_MAJOR found (this project needs exactly 17); a build would download a portable Temurin $JDK_MAJOR into .tools/jdk"
   JDK_HOME=""
 else
-  log "No JDK $JDK_MAJOR+ found. Downloading portable Temurin $JDK_MAJOR into .tools/jdk"
+  log "No JDK $JDK_MAJOR found (this project needs exactly 17). Downloading portable Temurin $JDK_MAJOR into .tools/jdk"
   mkdir -p "$ROOT/.tools"
   tmp="$(mktemp -d)"
   curl -fL --retry 3 -o "$tmp/jdk.tar.gz" \
@@ -200,6 +203,12 @@ elif [[ -d "$LLAMA_DIR/.git" ]]; then
   have_tag="$(git -C "$LLAMA_DIR" describe --tags --exact-match 2>/dev/null || true)"
 fi
 if [[ "$have_tag" != "$LLAMA_TAG" ]]; then
+  # A checkout this script didn't make may hold your own work: keep it beside the new one.
+  if [[ -d "$LLAMA_DIR" && ! -f "$LLAMA_DIR/.cortex-tag" ]]; then
+    backup="$LLAMA_DIR.backup-$(date +%Y%m%d-%H%M%S)"
+    mv "$LLAMA_DIR" "$backup"
+    warn "third_party/llama.cpp was not at $LLAMA_TAG. It was moved to $backup (nothing deleted)."
+  fi
   rm -rf "$LLAMA_DIR.partial"
   mkdir -p third_party
   if command -v git >/dev/null 2>&1; then
