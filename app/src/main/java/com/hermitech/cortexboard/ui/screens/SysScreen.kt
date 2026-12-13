@@ -40,6 +40,7 @@ import com.hermitech.cortexboard.BuildConfig
 import com.hermitech.cortexboard.Cortex
 import com.hermitech.cortexboard.agent.Organizer
 import com.hermitech.cortexboard.data.McpServerConfig
+import com.hermitech.cortexboard.mcp.UplinkUrl
 import com.hermitech.cortexboard.data.Prefs
 import com.hermitech.cortexboard.llm.EngineState
 import com.hermitech.cortexboard.llm.LlamaEngine
@@ -246,8 +247,10 @@ private fun AddServer(onAdd: (McpServerConfig) -> Unit) {
         TermField(name, { name = it }, "name", Modifier.fillMaxWidth())
         TermField(url, { url = it }, "https://host/mcp (streamable http)", Modifier.fillMaxWidth().padding(top = 4.dp))
         TermField(token, { token = it }, "bearer token (optional)", Modifier.fillMaxWidth().padding(top = 4.dp))
-        NeonButton("+ UPLINK", enabled = name.isNotBlank() && url.startsWith("http"), modifier = Modifier.padding(top = 6.dp)) {
-            onAdd(McpServerConfig(name = name, url = url, token = token)); name = ""; url = ""; token = ""
+        val urlProblem = if (url.isBlank()) null else UplinkUrl.problem(url)
+        if (urlProblem != null) Text(urlProblem, color = Neon.Red, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
+        NeonButton("+ UPLINK", enabled = name.isNotBlank() && url.isNotBlank() && urlProblem == null, modifier = Modifier.padding(top = 6.dp)) {
+            onAdd(McpServerConfig(name = name.trim(), url = url.trim(), token = token.trim())); name = ""; url = ""; token = ""
         }
     }
 }

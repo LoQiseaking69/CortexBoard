@@ -18,9 +18,9 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
     override val name: String = config.name
     private val ids = AtomicInteger(1)
     private val lock = Mutex()
-    private var sessionId: String? = null
-    private var initialized = false
-    private var cachedTools: List<McpTool>? = null
+    @Volatile private var sessionId: String? = null
+    @Volatile private var initialized = false
+    @Volatile private var cachedTools: List<McpTool>? = null
 
     private suspend fun ensureInit() = lock.withLock {
         if (initialized) return@withLock
@@ -63,13 +63,22 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
         McpResult("ERROR (${config.name}): ${e.message}", true)
     }
 
-    private suspend fun rpc(method: String, params: JSONObject): JSONObject {
+    /** Sends a request; if the server dropped our session, re-initialises once and retries. */
+    private suspend fun rpc(method: String, params: JSONObject): JSONObject = try {
+        rpcOnce(method, params)
+    } catch (e: SessionExpired) {
+        ensureInit()
+        rpcOnce(method, params)
+    }
+
+    private suspend fun rpcOnce(method: String, params: JSONObject): JSONObject {
         val res = post(JsonRpc.request(ids.getAndIncrement(), method, params)) ?: throw IOException("empty response")
         res.optJSONObject("error")?.let { throw IOException("${it.optInt("code")}: ${it.optString("message")}") }
         return res.optJSONObject("result") ?: JSONObject()
     }
 
     private suspend fun post(msg: JSONObject): JSONObject? = withContext(Dispatchers.IO) {
+        UplinkUrl.problem(config.url)?.let { throw IOException("${config.name}: $it") }
         val conn = (URL(config.url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -88,10 +97,10 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
             if (code == 202 || code == 204) return@withContext null
             if (code == 404 && sessionId != null) { // session expired: re-init on next call
                 initialized = false; sessionId = null
-                throw IOException("session expired")
+                throw SessionExpired()
             }
             if (code !in 200..299) {
-                val err = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val err = conn.errorStream?.let { readCapped(it, 4096) }.orEmpty()
                 throw IOException("HTTP $code ${err.take(200)}")
             }
             val type = conn.contentType.orEmpty()
@@ -99,8 +108,11 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
             if (type.startsWith("text/event-stream")) {
                 conn.inputStream.bufferedReader().use { r ->
                     val data = StringBuilder()
+                    var total = 0L
                     while (true) {
                         val line = r.readLine() ?: break
+                        total += line.length
+                        if (total > MAX_RESPONSE_CHARS) throw IOException("response larger than ${MAX_RESPONSE_CHARS shr 20} MB")
                         when {
                             line.startsWith("data:") -> data.append(line.removePrefix("data:").trimStart())
                             line.isEmpty() && data.isNotEmpty() -> {
@@ -113,11 +125,30 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
                     if (data.isNotEmpty()) runCatching { JSONObject(data.toString()) }.getOrNull() else null
                 }
             } else {
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val body = readCapped(conn.inputStream, MAX_RESPONSE_CHARS)
                 if (body.isBlank()) null else JSONObject(body)
             }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private class SessionExpired : IOException("session expired")
+
+    companion object {
+        /** A remote server can return anything; cap what we hold in memory. */
+        const val MAX_RESPONSE_CHARS = 4 shl 20
+
+        internal fun readCapped(input: java.io.InputStream, maxChars: Int): String = input.bufferedReader().use { r ->
+            val sb = StringBuilder()
+            val buf = CharArray(8192)
+            while (true) {
+                val n = r.read(buf)
+                if (n < 0) break
+                sb.append(buf, 0, n)
+                if (sb.length > maxChars) throw IOException("response larger than ${maxChars shr 20} MB")
+            }
+            sb.toString()
         }
     }
 }

@@ -4,8 +4,6 @@ import android.util.Log
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -49,34 +47,31 @@ class McpBridgeServer(private val vault: VaultMcpServer) {
         s.soTimeout = 30_000
         val input = BufferedInputStream(s.getInputStream())
         val out = s.getOutputStream()
-        val requestLine = readLine(input) ?: return
-        val headers = mutableMapOf<String, String>()
-        while (true) {
-            val line = readLine(input) ?: return
-            if (line.isEmpty()) break
-            val i = line.indexOf(':')
-            if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
-        }
-        val parts = requestLine.split(' ')
-        val method = parts.getOrNull(0).orEmpty()
-        val path = parts.getOrNull(1).orEmpty().substringBefore('?')
+        val req = BridgeHttp.readHead(input) ?: return respond(out, 400, "text/plain", "bad request")
 
-        if (path != "/mcp") return respond(out, 404, "text/plain", "not found")
-        val auth = headers["authorization"].orEmpty().removePrefix("Bearer ").trim()
-        if (!constantTimeEq(auth, token)) return respond(out, 401, "application/json", """{"error":"unauthorized"}""")
-        when (method) {
+        if (req.path != "/mcp") return respond(out, 404, "text/plain", "not found")
+        // DNS-rebinding guard required by the MCP transport spec (token is still checked below).
+        if (!BridgeHttp.originAllowed(req.header("origin"))) return respond(out, 403, "text/plain", "origin not allowed")
+        if (!constantTimeEq(BridgeHttp.bearerToken(req.header("authorization")), token)) {
+            return respond(out, 401, "application/json", """{"error":"unauthorized"}""", "WWW-Authenticate: Bearer\r\n")
+        }
+        when (req.method) {
             "DELETE" -> return respond(out, 204, "text/plain", "")
             "POST" -> Unit
             else -> return respond(out, 405, "text/plain", "method not allowed", "Allow: POST, DELETE\r\n")
         }
-        val len = headers["content-length"]?.toIntOrNull() ?: 0
-        if (len <= 0 || len > 4 shl 20) return respond(out, 400, "text/plain", "bad length")
-        val body = ByteArray(len)
-        var read = 0
-        while (read < len) { val n = input.read(body, read, len - read); if (n < 0) break; read += n }
-        val req = runCatching { JSONObject(String(body, 0, read, Charsets.UTF_8)) }.getOrNull()
+        val body = when (val b = BridgeHttp.readBody(req, input)) {
+            is BridgeHttp.Body.Rejected -> return respond(out, b.code, "text/plain", b.message)
+            is BridgeHttp.Body.Ok -> b.bytes
+        }
+        val rpc = runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
             ?: return respond(out, 400, "application/json", JsonRpc.error(null, -32700, "parse error").toString())
-        val res = runBlocking { vault.handleRpc(req) }
+        val res = try {
+            runBlocking { vault.handleRpc(rpc) }
+        } catch (e: Exception) {
+            Log.w(TAG, "rpc failed", e)
+            JsonRpc.error(rpc.opt("id"), -32603, "internal error: ${e.message ?: e.javaClass.simpleName}")
+        }
         val extra = "Mcp-Session-Id: $session\r\n"
         if (res == null) respond(out, 202, "text/plain", "", extra)
         else respond(out, 200, "application/json", res.toString(), extra)
@@ -84,23 +79,10 @@ class McpBridgeServer(private val vault: VaultMcpServer) {
 
     private fun respond(out: OutputStream, code: Int, type: String, body: String, extraHeaders: String = "") {
         val bytes = body.toByteArray()
-        val reason = when (code) { 200 -> "OK"; 202 -> "Accepted"; 204 -> "No Content"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; else -> "Method Not Allowed" }
-        out.write(("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
+        out.write(("HTTP/1.1 $code ${BridgeHttp.reason(code)}\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
             "Connection: close\r\n$extraHeaders\r\n").toByteArray())
         out.write(bytes)
         out.flush()
-    }
-
-    private fun readLine(input: InputStream): String? {
-        val buf = ByteArrayOutputStream()
-        while (true) {
-            val b = input.read()
-            if (b < 0) return if (buf.size() == 0) null else buf.toString("UTF-8")
-            if (b == '\n'.code) break
-            if (b != '\r'.code) buf.write(b)
-            if (buf.size() > 8192) return null
-        }
-        return buf.toString("UTF-8")
     }
 
     private fun constantTimeEq(a: String, b: String): Boolean =

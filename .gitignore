@@ -12,3 +12,7 @@ keystore.properties
 # model weights are injected at CI time, never committed
 app/src/main/assets/models/*.gguf
 third_party/
+dist/
+.tools/
+app/src/main/assets/models/*.url
+app/src/main/assets/models/*.part
