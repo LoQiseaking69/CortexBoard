@@ -105,10 +105,10 @@ class RemoteMcpClient(val config: McpServerConfig) : McpToolProvider {
             sessionId?.let { setRequestProperty("Mcp-Session-Id", it) }
             if (config.token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${config.token}")
         }
-        try {
-            BoundedIo.closeOnCancel({ conn.disconnect() }) { exchange(conn, msg) }
-        } finally {
-            conn.disconnect()
+        // Cleanup happens on the worker thread (or the cancel thread), never here: on some HTTP
+        // stacks disconnect() waits for a stuck read, and the caller must not wait with it.
+        BoundedIo.closeOnCancel({ conn.disconnect() }) {
+            try { exchange(conn, msg) } finally { conn.disconnect() }
         }
     }
 

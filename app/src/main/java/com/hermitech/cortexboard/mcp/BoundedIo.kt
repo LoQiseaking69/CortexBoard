@@ -16,6 +16,7 @@ object BoundedIo {
         val sb = StringBuilder()
         val buf = CharArray(8192)
         while (true) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("request cancelled")
             val n = r.read(buf)
             if (n < 0) break
             sb.append(buf, 0, n)
@@ -46,6 +47,8 @@ object BoundedIo {
     internal fun readLineWithEnding(r: BufferedReader, maxChars: Int): Pair<String, Int>? {
         val sb = StringBuilder()
         while (true) {
+            // Checked per character: a slow, unterminated line must not outlive a cancel.
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("request cancelled")
             val c = r.read()
             if (c < 0) return if (sb.isEmpty()) null else sb.toString() to 0
             if (c == '\n'.code) return sb.toString() to 1
