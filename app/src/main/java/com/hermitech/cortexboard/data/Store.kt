@@ -146,10 +146,7 @@ class Store(private val context: Context) {
     }
 
     fun searchSync(query: String, limit: Int = 20): List<Note> {
-        // Only letters/digits survive: FTS4 treats '-', '"', '*', ':' etc. as query operators.
-        val terms = query.replace(Regex("[^\\p{L}\\p{N}]+"), " ").split(' ').filter { it.isNotEmpty() }.take(8)
-        if (terms.isEmpty()) return emptyList()
-        val match = terms.joinToString(" ") { "$it*" }
+        val match = FtsQuery.allPrefixes(query) ?: return emptyList()
         val ids = try {
             db.rawQuery(
                 "SELECT docid FROM notes_fts WHERE notes_fts MATCH ? LIMIT ?", arrayOf(match, limit.toString())
@@ -162,22 +159,13 @@ class Store(private val context: Context) {
         return ids.mapNotNull { byId[it] }
     }
 
-    private val STOP = setOf(
-        "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "was", "be", "it", "this",
-        "that", "my", "me", "i", "you", "what", "how", "about", "do", "does", "did", "can", "could", "should", "would",
-        "from", "at", "by", "as", "all", "any", "some", "please", "tell", "show", "find", "make", "create", "list",
-        "note", "notes", "task", "tasks", "board", "today", "now", "then", "there", "have", "has", "had", "will",
-    )
-
     /**
      * Relevance search for natural-language questions: OR across keywords, then ranked in Kotlin
      * by title hits (x3), tag hits (x2) and body hits. Used for retrieval-augmented prompts.
      */
     fun searchAnySync(query: String, limit: Int = 4): List<Note> {
-        val terms = query.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").split(' ')
-            .filter { it.length > 2 && it !in STOP }.distinct().take(8)
-        if (terms.isEmpty()) return emptyList()
-        val match = terms.joinToString(" OR ") { "$it*" }
+        val terms = FtsQuery.keywords(query)
+        val match = FtsQuery.anyOf(terms) ?: return emptyList()
         val ids = try {
             db.rawQuery("SELECT docid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 40", arrayOf(match))
                 .use { c -> buildList<Long> { while (c.moveToNext()) add(c.getLong(0)) } }

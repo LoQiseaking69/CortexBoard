@@ -11,7 +11,7 @@ A slim, cyber-themed, local-first notes + lists + kanban app for Android with a 
 | Area | What you get |
 |---|---|
 | **VAULT** | Markdown notes, `[[wikilinks]]` with backlinks + outbound links, inline `#tags`, folders, pins, FTS4 full-text search, quick capture, share-to-capture |
-| **TASKS** | Lists, priorities (`!0-3`), `@list` inline syntax, due dates, task ↔ note links, AI-extracted tasks |
+| **TASKS** | Lists, priorities (`!0-3`), `@list` and due-date (`^today` `^fri` `^+3d` `^2027-01-05`) inline syntax with a live preview, overdue/today/upcoming filters, undo delete, overdue count on the tab, task ↔ note links, AI-extracted tasks |
 | **BOARD** | Multiple kanban boards (TODO / DOING / DONE) |
 | **BRAIN** | Agent chat grounded in your vault (auto-retrieval of relevant notes + open tasks), live MCP tool trace, quick actions (brief, plan today, board it, link notes, weekly), persistent history, tok/s stats |
 | **GRAPH** | Obsidian-style wikilink graph — force layout, pinch-zoom, tap to open, coloured by folder |
@@ -41,7 +41,7 @@ Design choices for "slim + fast":
 
 **Vault tools** (used by the brain, and served by the bridge): `search_notes`, `read_note`, `create_note`, `append_to_note`, `update_note`, `list_notes`, `vault_overview`, `get_backlinks`, `create_task`, `list_tasks`, `complete_task`, `create_card`, `move_card`, `list_board`, `daily_log`.
 
-**Bridge** (SYS → MCP BRIDGE): serves the vault at `http://127.0.0.1:8765/mcp` (Streamable HTTP, JSON responses). Loopback only, bearer token required (auto-generated, rotatable). From a PC:
+**Bridge** (SYS → MCP BRIDGE): serves the vault at `http://127.0.0.1:8765/mcp` (Streamable HTTP, JSON responses). Loopback only, bearer token required (auto-generated, rotatable). Browser requests from any non-loopback `Origin` are refused (the transport spec's DNS-rebinding guard), and requests are bounded (64 headers, 4 MB body, `Content-Length` required). From a PC:
 
 ```bash
 adb forward tcp:8765 tcp:8765
@@ -50,7 +50,7 @@ curl -s http://127.0.0.1:8765/mcp -H "Authorization: Bearer $TOKEN" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-**Uplinks** (SYS → MCP UPLINKS): add any Streamable-HTTP MCP server (HTTPS only). Its tools appear to the brain as `<server>__<tool>`.
+**Uplinks** (SYS → MCP UPLINKS): add any Streamable-HTTP MCP server (HTTPS, or plain HTTP to `127.0.0.1`/`localhost` only; SYS says why a URL is refused). Its tools appear to the brain as `<server>__<tool>`; servers whose names collide get `_2`, `_3` suffixes. Responses are capped at 4 MB, and an expired session is re-initialised and the call retried once.
 
 ## Build
 
@@ -73,14 +73,29 @@ base64 -w0 cortex.jks   # → KEYSTORE_BASE64
 
 Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` (`cortex`), `KEY_PASSWORD`.
 
-### Local
+### Local (no GitHub Actions needed)
 
-```bash
-git clone --depth 1 --branch b11549 https://github.com/ggml-org/llama.cpp third_party/llama.cpp
-curl -L -o app/src/main/assets/models/model.gguf \
-  https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
-./gradlew assembleRelease
+The build scripts set up everything: JDK 17, Android SDK 36, build-tools 36.0.0, NDK 29 and CMake 3.31.6, llama.cpp at the pinned tag, and optionally the model. They run the unit tests, build the release APK and copy it with a SHA-256 to `dist/`.
+
+Windows: double-click `build.cmd`, or from a terminal:
+```bat
+build.cmd -CheckOnly                   :: see what is installed and what would be downloaded
+build.cmd -AcceptLicenses              :: lite APK (download or import the model in SYS)
+build.cmd -AcceptLicenses -BundleModel :: bake Qwen3-0.6B into the APK (~640 MB)
 ```
+Before building, the script checks free disk space (about 15 GB with the NDK), the folder path and Windows long-path support (keep the repo in a short path such as `C:\src\cortexboard`). Downloads are retried, Gradle output goes to `build-logs\`, the likely cause is shown if the build fails, and the APK path and SHA-256 are printed at the end. Without git, llama.cpp is downloaded as a zip. Licenses are only accepted with `-AcceptLicenses`. The Windows script has not yet been run on a Windows machine; if it stops, the first lines of the error say why.
+
+macOS / Linux:
+```bash
+./build.sh --accept-licenses
+./build.sh --accept-licenses --bundle-model --model-url <GGUF url> --model-name Qwen3-1.7B-Q8_0
+```
+
+Other options: `-CheckOnly`/`--check` (report only), `-Install`/`--install` (adb install on a USB phone), `-Clean`/`--clean`, `-SkipTests`/`--skip-tests`. Without the `CB_KEYSTORE_*` variables the APK is signed with your local debug key.
+
+### Tests
+
+`./gradlew testReleaseUnitTest` runs JVM unit tests for the tool-call parser, ChatML formatting, MCP result/JSON-RPC/schema helpers, the bridge's HTTP parsing and origin guard, uplink URL rules, server-name namespacing and wikilink/tag parsing. The build scripts run them before every build.
 
 ## Requirements
 

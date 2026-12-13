@@ -6,6 +6,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -16,22 +17,31 @@ data class ServerStatus(val name: String, val toolCount: Int, val error: String?
  * Remote tools are namespaced "<server>__<tool>" so the model can't collide them with vault tools.
  */
 class McpHub(private val store: Store, val vault: VaultMcpServer) {
-    private var remotes: Map<String, RemoteMcpClient> = emptyMap()
+    @Volatile private var remotes: Map<String, RemoteMcpClient> = emptyMap()
     private val _status = MutableStateFlow<List<ServerStatus>>(emptyList())
     val status: StateFlow<List<ServerStatus>> = _status
-    private var tools: List<McpTool> = emptyList()
-    private var routes: Map<String, Pair<McpToolProvider, String>> = emptyMap()
+    @Volatile private var tools: List<McpTool> = emptyList()
+    @Volatile private var routes: Map<String, Pair<McpToolProvider, String>> = emptyMap()
+    // Network reads can't be interrupted, so refreshes don't hold a lock across them. Each one
+    // builds its own result and only the newest refresh to finish may publish it.
+    private val generation = AtomicLong()
 
     suspend fun refresh(): List<McpTool> = coroutineScope {
-        val configs = store.mcpServersSync().filter { it.enabled }
-        remotes = configs.associate { cfg ->
-            val slug = slug(cfg.name)
-            slug to (remotes[slug]?.takeIf { it.config == cfg } ?: RemoteMcpClient(cfg))
+        val gen = generation.incrementAndGet()
+        // Namespaces are assigned over every saved server, enabled or not, in a fixed order, so
+        // disabling one server never shifts another server's prefix.
+        val all = store.mcpServersSync().sortedBy { it.id }
+        val slugById = all.zip(McpNames.uniqueSlugs(all.map { it.name })).associate { (cfg, slug) -> cfg.id to slug }
+        val configs = all.filter { it.enabled }
+        val previous = remotes
+        val newRemotes = configs.associate { cfg ->
+            val slug = slugById.getValue(cfg.id)
+            slug to (previous[slug]?.takeIf { it.config == cfg } ?: RemoteMcpClient(cfg))
         }
         val local = vault.listTools()
         val newRoutes = local.associate { it.name to (vault as McpToolProvider to it.name) }.toMutableMap()
         val statuses = mutableListOf(ServerStatus("vault (local)", local.size))
-        val remoteTools = remotes.map { (slug, client) ->
+        val remoteTools = newRemotes.map { (slug, client) ->
             async {
                 val r = withTimeoutOrNull(20_000) { runCatching { client.listTools() } }
                 Triple(slug, client, r)
@@ -50,10 +60,16 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
                 }
             }
         }
-        routes = newRoutes
-        tools = local + remoteTools
-        _status.value = statuses
-        tools
+        val result = local + remoteTools
+        synchronized(this@McpHub) {
+            if (gen == generation.get()) {
+                remotes = newRemotes
+                routes = newRoutes
+                tools = result
+                _status.value = statuses
+            }
+        }
+        result
     }
 
     suspend fun tools(): List<McpTool> = if (tools.isEmpty()) refresh() else tools
@@ -65,6 +81,6 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
     }
 
     companion object {
-        fun slug(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "server" }
+        fun slug(s: String) = McpNames.slug(s)
     }
 }
