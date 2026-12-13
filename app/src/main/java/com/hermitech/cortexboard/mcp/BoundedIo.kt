@@ -1,5 +1,10 @@
 package com.hermitech.cortexboard.mcp
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
@@ -50,5 +55,41 @@ object BoundedIo {
             if (sb.length >= maxChars) throw IOException("response line longer than the ${MAX_RESPONSE_CHARS shr 20} MB limit")
             sb.append(c.toChar())
         }
+    }
+
+    /**
+     * Reads a Server-Sent Events response until the JSON-RPC message with [wantId] arrives.
+     * Every character read, blank lines included, counts toward [maxChars], so a server that
+     * streams endless empty lines or comments still hits the limit.
+     */
+    fun readSseResponse(r: BufferedReader, wantId: String?, maxChars: Int): JSONObject? {
+        val data = StringBuilder()
+        var total = 0L
+        while (true) {
+            val line = readLineCapped(r, (maxChars - total).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) ?: break
+            total += line.length + 1
+            if (total > maxChars) throw IOException("response larger than ${maxChars shr 20} MB")
+            when {
+                line.startsWith("data:") -> data.append(line.removePrefix("data:").trimStart())
+                line.isEmpty() && data.isNotEmpty() -> {
+                    val obj = runCatching { JSONObject(data.toString()) }.getOrNull()
+                    data.setLength(0)
+                    if (obj != null && obj.has("id") && obj.get("id").toString() == wantId) return obj
+                }
+            }
+        }
+        return if (data.isNotEmpty()) runCatching { JSONObject(data.toString()) }.getOrNull() else null
+    }
+
+    /**
+     * Runs blocking network work so that cancelling the coroutine (a timeout, a closed screen)
+     * calls [close]. A blocked socket read ignores coroutine cancellation and thread interrupts;
+     * closing the connection is what makes it return.
+     */
+    suspend fun <T> closeOnCancel(close: () -> Unit, block: () -> T): T = coroutineScope {
+        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { runCatching(close) }
+        }
+        try { block() } finally { closer.cancel() }
     }
 }

@@ -203,11 +203,11 @@ elif [[ -d "$LLAMA_DIR/.git" ]]; then
   have_tag="$(git -C "$LLAMA_DIR" describe --tags --exact-match 2>/dev/null || true)"
 fi
 if [[ "$have_tag" != "$LLAMA_TAG" ]]; then
-  # A checkout this script didn't make may hold your own work: keep it beside the new one.
-  if [[ -d "$LLAMA_DIR" && ! -f "$LLAMA_DIR/.cortex-tag" ]]; then
+  # Any checkout at another tag may hold your own commits or files: keep it beside the new one.
+  if [[ -e "$LLAMA_DIR" ]]; then
     backup="$LLAMA_DIR.backup-$(date +%Y%m%d-%H%M%S)"
     mv "$LLAMA_DIR" "$backup"
-    warn "third_party/llama.cpp was not at $LLAMA_TAG. It was moved to $backup (nothing deleted)."
+    warn "third_party/llama.cpp was not at $LLAMA_TAG. It was moved to $backup (nothing deleted; remove it when you no longer need it)."
   fi
   rm -rf "$LLAMA_DIR.partial"
   mkdir -p third_party
@@ -224,7 +224,6 @@ if [[ "$have_tag" != "$LLAMA_TAG" ]]; then
   fi
   [[ -f "$LLAMA_DIR.partial/CMakeLists.txt" ]] || fail "The llama.cpp download looks incomplete (no CMakeLists.txt)."
   printf '%s\n' "$LLAMA_TAG" > "$LLAMA_DIR.partial/.cortex-tag"
-  rm -rf "$LLAMA_DIR"
   mv "$LLAMA_DIR.partial" "$LLAMA_DIR"
 else
   log "llama.cpp $LLAMA_TAG already present"

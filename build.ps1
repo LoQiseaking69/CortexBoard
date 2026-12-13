@@ -322,11 +322,11 @@ if ($CheckOnly) {
     exit 0
 }
 if ($haveTag -ne $LlamaTag) {
-    # A checkout this script didn't make may hold your own work: keep it beside the new one.
-    if ((Test-Path $llama) -and -not (Test-Path $stampFile)) {
+    # Any checkout at another tag may hold your own commits or files: keep it beside the new one.
+    if (Test-Path $llama) {
         $backup = "$llama.backup-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
         Move-Item $llama $backup
-        Warn "third_party\llama.cpp was not at $LlamaTag. It was moved to $backup (nothing deleted)."
+        Warn "third_party\llama.cpp was not at $LlamaTag. It was moved to $backup (nothing deleted; remove it when you no longer need it)."
     }
     $partial = "$llama.partial"
     if (Test-Path $partial) { Remove-Item $partial -Recurse -Force }
@@ -346,7 +346,6 @@ if ($haveTag -ne $LlamaTag) {
     }
     if (-not (Test-Path (Join-Path $partial 'CMakeLists.txt'))) { Fail "The llama.cpp download looks incomplete (no CMakeLists.txt in $partial)." }
     Set-Content -Path (Join-Path $partial '.cortex-tag') -Value $LlamaTag -Encoding ASCII
-    if (Test-Path $llama) { Remove-Item $llama -Recurse -Force }
     Move-Item $partial $llama
     Ok "llama.cpp $LlamaTag ready"
 } else {
