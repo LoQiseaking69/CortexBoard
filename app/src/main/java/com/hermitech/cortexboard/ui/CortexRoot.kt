@@ -20,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +83,8 @@ fun CortexRoot(c: Cortex) {
                     Tab.SYS -> SysScreen(c)
                 }
             }
-            BottomBar(tab) { tab = it; openNote = null }
+            val stats by remember { c.store.stats() }.collectAsState(initial = null)
+            BottomBar(tab, badges = mapOf(Tab.TASKS to (stats?.overdue ?: 0))) { tab = it; openNote = null }
         }
     }
 }
@@ -126,7 +129,7 @@ private fun TopBar(c: Cortex, tab: Tab) {
 }
 
 @Composable
-private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
+private fun BottomBar(current: Tab, badges: Map<Tab, Int> = emptyMap(), onSelect: (Tab) -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Neon.Panel.copy(alpha = 0.95f))
             .border(1.dp, Neon.Faint).padding(vertical = 6.dp),
@@ -138,7 +141,15 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                 Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(t.glyph, color = if (sel) t.accent else Neon.Dim, style = MaterialTheme.typography.titleMedium)
+                val badge = badges[t] ?: 0
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(t.glyph, color = if (sel) t.accent else Neon.Dim, style = MaterialTheme.typography.titleMedium)
+                    // Overdue count, so late tasks show from any screen.
+                    if (badge > 0) Text(
+                        if (badge > 9) "9+" else badge.toString(), color = Neon.Red, style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 2.dp).semantics { contentDescription = "$badge overdue" },
+                    )
+                }
                 Text(t.label, color = if (sel) t.accent else Neon.Dim, style = MaterialTheme.typography.labelSmall)
                 Box(Modifier.padding(top = 3.dp).width(if (sel) 22.dp else 0.dp).height(2.dp).background(t.accent))
             }
