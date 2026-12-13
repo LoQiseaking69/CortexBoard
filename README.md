@@ -11,7 +11,7 @@ A slim, cyber-themed, local-first notes + lists + kanban app for Android with a 
 | Area | What you get |
 |---|---|
 | **VAULT** | Markdown notes, `[[wikilinks]]` with backlinks + outbound links, inline `#tags`, folders, pins, FTS4 full-text search, quick capture, share-to-capture |
-| **TASKS** | Lists, priorities (`!0-3`), `@list` inline syntax, due dates, task ↔ note links, AI-extracted tasks |
+| **TASKS** | Lists, priorities (`!0-3`), `@list` and due-date (`^today` `^fri` `^+3d` `^2027-01-05`) inline syntax with a live preview, overdue/today/upcoming filters, undo delete, overdue count on the tab, task ↔ note links, AI-extracted tasks |
 | **BOARD** | Multiple kanban boards (TODO / DOING / DONE) |
 | **BRAIN** | Agent chat grounded in your vault (auto-retrieval of relevant notes + open tasks), live MCP tool trace, quick actions (brief, plan today, board it, link notes, weekly), persistent history, tok/s stats |
 | **GRAPH** | Obsidian-style wikilink graph — force layout, pinch-zoom, tap to open, coloured by folder |
@@ -79,9 +79,11 @@ The build scripts set up everything: JDK 17, Android SDK 36, build-tools 36.0.0,
 
 Windows: double-click `build.cmd`, or from a terminal:
 ```bat
+build.cmd -CheckOnly                   :: see what is installed and what would be downloaded
 build.cmd -AcceptLicenses              :: lite APK (download or import the model in SYS)
 build.cmd -AcceptLicenses -BundleModel :: bake Qwen3-0.6B into the APK (~640 MB)
 ```
+Before building, the script checks free disk space (about 15 GB with the NDK), the folder path and Windows long-path support (keep the repo in a short path such as `C:\src\cortexboard`). Downloads are retried, Gradle output goes to `build-logs\`, the likely cause is shown if the build fails, and the APK path and SHA-256 are printed at the end. Without git, llama.cpp is downloaded as a zip. Licenses are only accepted with `-AcceptLicenses`. The Windows script has not yet been run on a Windows machine; if it stops, the first lines of the error say why.
 
 macOS / Linux:
 ```bash
@@ -89,7 +91,7 @@ macOS / Linux:
 ./build.sh --accept-licenses --bundle-model --model-url <GGUF url> --model-name Qwen3-1.7B-Q8_0
 ```
 
-Other options: `-Install`/`--install` (adb install on a USB phone), `-Clean`/`--clean`, `-SkipTests`/`--skip-tests`. Git is required. Without the `CB_KEYSTORE_*` variables the APK is signed with your local debug key.
+Other options: `-CheckOnly`/`--check` (report only), `-Install`/`--install` (adb install on a USB phone), `-Clean`/`--clean`, `-SkipTests`/`--skip-tests`. Without the `CB_KEYSTORE_*` variables the APK is signed with your local debug key.
 
 ### Tests
 

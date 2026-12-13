@@ -16,3 +16,4 @@ dist/
 .tools/
 app/src/main/assets/models/*.url
 app/src/main/assets/models/*.part
+build-logs/
