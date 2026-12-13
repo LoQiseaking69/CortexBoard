@@ -11,6 +11,8 @@ import kotlin.concurrent.thread
 /** Reading remote responses without letting a server make us hold unbounded text. */
 object BoundedIo {
     const val MAX_RESPONSE_CHARS = 4 shl 20
+    /** How long a cancelled worker gets to stop on its own before the connection is closed under it. */
+    const val CANCEL_GRACE_MS = 250L
 
     fun readCapped(input: InputStream, maxChars: Int): String = input.bufferedReader().use { r ->
         val sb = StringBuilder()
@@ -30,6 +32,7 @@ object BoundedIo {
         val buf = CharArray(maxChars)
         var n = 0
         while (n < maxChars) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("request cancelled")
             val k = r.read(buf, n, maxChars - n)
             if (k < 0) break
             n += k
@@ -92,9 +95,10 @@ object BoundedIo {
      * Runs blocking network work on its own thread so that cancelling the coroutine (a timeout,
      * a closed screen) returns to the caller at once, whatever the socket is doing.
      *
-     * On cancel, [close] runs on a separate thread (some HTTP stacks make disconnect wait for the
-     * stuck read) and the worker is interrupted; [readSseResponse] stops at the next line, and the
-     * connection's own read timeout ends a read that never returns. The caller never waits for it.
+     * On cancel the worker is interrupted; the readers here check that on every character or
+     * chunk, so a worker that is still receiving bytes stops by itself. After [CANCEL_GRACE_MS],
+     * [close] runs on a separate thread to break a read that gets no bytes at all (the
+     * connection's read timeout is the backstop). The caller never waits for either.
      */
     suspend fun <T> closeOnCancel(close: () -> Unit, block: () -> T): T = suspendCancellableCoroutine { cont ->
         val worker = thread(name = "cortex-uplink-io", isDaemon = true) {
@@ -103,7 +107,13 @@ object BoundedIo {
         }
         cont.invokeOnCancellation {
             worker.interrupt()
-            thread(name = "cortex-uplink-close", isDaemon = true) { runCatching(close) }
+            thread(name = "cortex-uplink-close", isDaemon = true) {
+                // Let a worker that is still receiving bytes notice the interrupt and leave first:
+                // some stacks hold the stream's lock while disconnect() drains the body, and the
+                // worker would otherwise wait on that lock.
+                worker.join(CANCEL_GRACE_MS)
+                runCatching(close)
+            }
         }
     }
 }

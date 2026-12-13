@@ -51,18 +51,40 @@ class RemoteMcpClientCancelTest {
         }
     }
 
-    @Test fun slowUnterminatedLineReturnsAtTheCallersTimeout() {
-        // Bytes keep arriving (so no read timeout fires), but the line never ends.
+    private fun ioWorkers(): Set<Thread> = Thread.getAllStackTraces().keys.filter { it.name == "cortex-uplink-io" }.toSet()
+
+    /**
+     * A server that sends [head] and then one byte every 20 ms forever, so no read timeout fires.
+     * Returns how long the call took and whether the client's I/O worker thread exited after it.
+     */
+    private fun trickle(head: String): Pair<Long, Boolean> {
         val (server, stop) = stallingServer { s, stop ->
             val out = s.getOutputStream()
-            out.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 1000000\r\n\r\ndata: ".toByteArray())
-            while (!stop.get()) { out.write('x'.code); out.flush(); Thread.sleep(20) }
+            out.write(head.toByteArray())
+            runCatching { while (!stop.get()) { out.write('x'.code); out.flush(); Thread.sleep(20) } }
         }
         server.use {
+            val before = ioWorkers()
             val (result, ms) = timedCall(server.localPort, 500)
-            stop.set(true)
             assertNull(result)
-            assertTrue("client did not return after its timeout (${ms} ms)", ms < 3_000)
+            // The worker started for this call must finish while the server is still sending.
+            val mine = ioWorkers() - before
+            mine.forEach { it.join(3_000) }
+            val exited = mine.none { it.isAlive }
+            stop.set(true)
+            return ms to exited
         }
+    }
+
+    @Test fun slowUnterminatedLineStopsTheWorker() {
+        val (ms, exited) = trickle("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 1000000\r\n\r\ndata: ")
+        assertTrue("client did not return after its timeout (${ms} ms)", ms < 3_000)
+        assertTrue("the I/O worker kept reading after the cancel", exited)
+    }
+
+    @Test fun slowErrorBodyStopsTheWorker() {
+        val (ms, exited) = trickle("HTTP/1.1 500 Server Error\r\nContent-Type: text/plain\r\nContent-Length: 4000\r\n\r\n")
+        assertTrue("client did not return after its timeout (${ms} ms)", ms < 3_000)
+        assertTrue("the I/O worker kept reading after the cancel", exited)
     }
 }
