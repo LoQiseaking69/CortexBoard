@@ -225,9 +225,10 @@ class Store(private val context: Context) {
         db.insert("chat", null, ContentValues().apply {
             put("role", role); put("content", content); put("meta", meta); put("created", System.currentTimeMillis())
         })
+        bump()
     }
 
-    suspend fun clearChat() = io { db.delete("chat", null, null) }
+    suspend fun clearChat() = io { db.delete("chat", null, null); bump() }
 
     fun noteFlow(id: Long): Flow<Note?> = observe { noteSync(id) }
     fun noteSync(id: Long): Note? = notesWhere("id = ?", arrayOf(id.toString()), limit = 1).firstOrNull()

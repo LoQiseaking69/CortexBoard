@@ -25,20 +25,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleShare(intent)
     }
 
     /** Anything shared to the app lands in the Inbox and gets auto-organized. */
     private fun handleShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        val action = intent?.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_PROCESS_TEXT) return
+        val payload = if (action == Intent.ACTION_PROCESS_TEXT) {
+            intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+        } else {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+        }
         val text = listOfNotNull(
-            intent.getStringExtra(Intent.EXTRA_SUBJECT),
-            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+            intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { action == Intent.ACTION_SEND },
+            payload?.toString(),
         ).joinToString("\n\n").trim()
         if (text.isNotEmpty()) {
             Cortex.get(this).capture(text)
             Toast.makeText(this, "Captured to Inbox", Toast.LENGTH_SHORT).show()
         }
-        intent.action = null
+        // Consume the payload on the same Intent instance so a configuration change or
+        // repeated onNewIntent callback cannot capture it twice.
+        intent.action = Intent.ACTION_MAIN
+        intent.replaceExtras(null)
     }
 }

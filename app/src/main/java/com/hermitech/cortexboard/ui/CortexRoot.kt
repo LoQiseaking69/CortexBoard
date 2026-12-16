@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,7 +139,9 @@ private fun BottomBar(current: Tab, badges: Map<Tab, Int> = emptyMap(), onSelect
         Tab.entries.forEach { t ->
             val sel = t == current
             Column(
-                Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 4.dp),
+                Modifier.weight(1f).clickable(role = Role.Button, onClick = { onSelect(t) })
+                    .semantics { contentDescription = if (sel) "${t.label}, selected" else t.label }
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val badge = badges[t] ?: 0

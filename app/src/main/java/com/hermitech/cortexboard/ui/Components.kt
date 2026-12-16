@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hermitech.cortexboard.ui.theme.Neon
@@ -78,7 +82,7 @@ fun NeonPanel(
         modifier
             .background(Neon.Panel.copy(alpha = 0.92f), PanelShape)
             .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.15f))), PanelShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(12.dp),
         content = content,
     )
@@ -100,10 +104,11 @@ fun SectionHeader(text: String, accent: Color = Neon.Cyan, modifier: Modifier = 
 fun NeonChip(text: String, selected: Boolean = false, accent: Color = Neon.Cyan, onClick: () -> Unit) {
     Box(
         Modifier
+            .defaultMinSize(minHeight = 40.dp)
             .padding(end = 6.dp)
             .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent, ChipShape)
             .border(1.dp, if (selected) accent else Neon.Faint, ChipShape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(text, color = if (selected) accent else Neon.Dim, style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -114,10 +119,11 @@ fun NeonChip(text: String, selected: Boolean = false, accent: Color = Neon.Cyan,
 fun NeonButton(text: String, accent: Color = Neon.Cyan, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
+            .defaultMinSize(minHeight = 48.dp)
             .alpha(if (enabled) 1f else 0.35f)
             .background(accent.copy(alpha = 0.12f), ChipShape)
             .border(1.dp, accent, ChipShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -165,7 +171,12 @@ fun PulseDot(color: Color, active: Boolean) {
 
 @Composable
 fun Glyph(text: String, color: Color = Neon.Cyan, onClick: () -> Unit) {
-    Box(Modifier.clickable(onClick = onClick).padding(8.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center,
+    ) {
         Text(text, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
     }
 }

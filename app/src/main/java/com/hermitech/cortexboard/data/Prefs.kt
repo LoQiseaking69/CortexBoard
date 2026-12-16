@@ -55,6 +55,7 @@ class Prefs(context: Context) {
         )
     }
 
+    @Synchronized
     fun update(transform: (Settings) -> Settings) {
         val s = transform(_state.value)
         sp.edit()
@@ -78,7 +79,7 @@ class Prefs(context: Context) {
     companion object {
         fun randomToken(): String {
             val b = ByteArray(24).also { SecureRandom().nextBytes(it) }
-            return b.joinToString("") { "%02x".format(it) }
+            return b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         }
     }
 }

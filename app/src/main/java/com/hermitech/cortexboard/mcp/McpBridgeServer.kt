@@ -25,6 +25,8 @@ class McpBridgeServer(private val vault: VaultMcpServer) {
 
     @Synchronized
     fun start(port: Int, token: String) {
+        require(port in 1024..65535) { "bridge port must be between 1024 and 65535" }
+        require(token.isNotBlank()) { "bridge token must not be blank" }
         stop()
         val ss = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
         server = ss
