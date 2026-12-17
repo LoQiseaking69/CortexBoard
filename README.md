@@ -14,6 +14,7 @@ A slim, cyber-themed, local-first notes + lists + kanban app for Android with a 
 | **TASKS** | Lists, priorities (`!0-3`), `@list` and due-date (`^today` `^fri` `^+3d` `^2027-01-05`) inline syntax with a live preview, overdue/today/upcoming filters, undo delete, overdue count on the tab, task ↔ note links, AI-extracted tasks |
 | **BOARD** | Multiple kanban boards (TODO / DOING / DONE) |
 | **BRAIN** | Agent chat grounded in your vault (auto-retrieval of relevant notes + open tasks), live MCP tool trace, quick actions (brief, plan today, board it, link notes, weekly), persistent history, tok/s stats |
+| **EXEC** | Your desk for the C-suite run by [Frank](https://github.com/LoQiseaking69/Frank): decisions waiting for you with every seat's position, approve / reject / defer, your actions, slipping work, objectives and risks. Keeps an offline copy and files decisions and briefs in the vault |
 | **GRAPH** | Obsidian-style wikilink graph — force layout, pinch-zoom, tap to open, coloured by folder |
 | **NEURAL OPS** | Per-note: organize (folder, tags, summary, links, tasks, auto-title for captures), summarize, clean, expand, next steps, continue writing, questions |
 | **SYS** | Model library (Qwen3 0.6B / 1.7B / 4B — download, switch, delete), warm-up at launch, retrieval toggle, import any `.gguf`, ctx/threads/temp, Qwen3 reasoning toggle, auto-organizer schedule, MCP bridge, remote MCP uplinks, vault export (Obsidian-compatible markdown zip) |
@@ -41,7 +42,9 @@ Design choices for "slim + fast":
 
 **Vault tools** (used by the brain, and served by the bridge): `search_notes`, `read_note`, `create_note`, `append_to_note`, `update_note`, `list_notes`, `vault_overview`, `get_backlinks`, `create_task`, `list_tasks`, `complete_task`, `create_card`, `move_card`, `list_board`, `daily_log`, `save_executive_brief`, `record_call_outcome`.
 
-**Frank collaboration tools:** `save_executive_brief` persists a structured COO/CFO/CTO/CMO/CIO brief under `Executive/Briefs`, including evidence, risks, next actions, lifecycle status, and whether approval is still required. `record_call_outcome` appends a Vapi/Frank outcome to a referenced note, or creates an `Executive/Calls` note when only `cortexboard_task_id` is available; it preserves explicit decisions, uncertainty, and the `requires_confirmation` boundary. These tools store context only; they do not authorize calls, financial actions, public posts, or other irreversible actions.
+**Frank collaboration tools:** `save_executive_brief` persists a structured brief from any executive seat under `Executive/Briefs`, including evidence, risks, next actions, lifecycle status, and whether approval is still required. `record_call_outcome` appends a Vapi/Frank outcome to a referenced note, or creates an `Executive/Calls` note when only `cortexboard_task_id` is available; it preserves explicit decisions, uncertainty, and the `requires_confirmation` boundary. These tools store context only; they do not authorize calls, financial actions, public posts, or other irreversible actions.
+
+**C-suite desk** (EXEC): add your Frank server as an uplink with your CEO token. Any uplink that offers `export_ledger` is treated as the ledger. The on-device brain can read briefs, decisions and actions from it, but is never given the approval tool; only the EXEC buttons can send your answer. With a read-only token the tab shows everything and offers no buttons.
 
 **Bridge** (SYS → MCP BRIDGE): serves the vault at `http://127.0.0.1:8765/mcp` (Streamable HTTP, JSON responses). Loopback only, bearer token required (auto-generated, rotatable). Browser requests from any non-loopback `Origin` are refused (the transport spec's DNS-rebinding guard), and requests are bounded (64 headers, 4 MB body, `Content-Length` required). From a PC:
 
@@ -52,7 +55,7 @@ curl -s http://127.0.0.1:8765/mcp -H "Authorization: Bearer $TOKEN" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-**Uplinks** (SYS → MCP UPLINKS): add any Streamable-HTTP MCP server (HTTPS, or plain HTTP to `127.0.0.1`/`localhost` only; SYS says why a URL is refused). Its tools appear to the brain as `<server>__<tool>`; servers whose names collide get `_2`, `_3` suffixes. Responses are capped at 4 MB, and an expired session is re-initialised and the call retried once.
+**Uplinks** (SYS → MCP UPLINKS): add any Streamable-HTTP MCP server (HTTPS, or plain HTTP to `127.0.0.1`/`localhost` only; SYS says why a URL is refused). Its tools appear to the brain as `<server>__<tool>`; servers whose names collide get `_2`, `_3` suffixes. Uplink tools are offered to the brain only while their descriptions fit in half of its context window. Responses are capped at 4 MB, and an expired session is re-initialised and the call retried once.
 
 ## Build
 
@@ -97,7 +100,7 @@ Other options: `-CheckOnly`/`--check` (report only), `-Install`/`--install` (adb
 
 ### Tests
 
-`./gradlew testReleaseUnitTest` runs JVM unit tests for the tool-call parser, ChatML formatting, MCP result/JSON-RPC/schema helpers, the bridge's HTTP parsing and origin guard, uplink URL rules, server-name namespacing and wikilink/tag parsing. The build scripts run them before every build.
+`./gradlew testDebugUnitTest` runs JVM unit tests for the tool-call parser, ChatML formatting, MCP result/JSON-RPC/schema helpers, the bridge's HTTP parsing and origin guard, uplink URL rules, server-name namespacing, wikilink/tag parsing, and, against real SQLite and Compose on the JVM, the store, database upgrade, vault tools, export and the EXEC desk. The build scripts run them before every build.
 
 ## Requirements
 

@@ -59,5 +59,9 @@ object WikiLinks {
     fun inlineTags(body: String): List<String> =
         TAG.findAll(body).map { it.groupValues[1].lowercase() }.distinct().toList()
 
+    /** Points links at [from] to [to], keeping any #heading or |alias. */
+    fun retarget(body: String, from: String, to: String): String =
+        Regex("""\[\[\s*${Regex.escape(from)}\s*(?=[\]#|])""", RegexOption.IGNORE_CASE).replace(body) { "[[$to" }
+
     fun normalizeTag(t: String): String = t.trim().removePrefix("#").lowercase().replace(' ', '-')
 }

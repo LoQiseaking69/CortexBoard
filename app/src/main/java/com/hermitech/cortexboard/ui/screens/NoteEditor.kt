@@ -58,6 +58,7 @@ fun NoteEditor(c: Cortex, id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) 
 
     var loaded by remember(id) { mutableStateOf(false) }
     var title by remember(id) { mutableStateOf("") }
+    var openedAs by remember(id) { mutableStateOf("") }
     var body by remember(id) { mutableStateOf("") }
     // editor value keeps cursor/IME composition; [body] stays the source of truth for saves & AI ops
     var tfv by remember(id) { mutableStateOf(TextFieldValue("")) }
@@ -85,7 +86,7 @@ fun NoteEditor(c: Cortex, id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) 
     val n = note
     LaunchedEffect(n?.id) {
         if (n != null && !loaded) {
-            title = n.title; body = n.body; folder = n.folder; tags = n.tags.joinToString(", ")
+            title = n.title; openedAs = n.title; body = n.body; folder = n.folder; tags = n.tags.joinToString(", ")
             preview = n.body.isNotBlank()
             loaded = true
         }
@@ -103,6 +104,7 @@ fun NoteEditor(c: Cortex, id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) 
         val base = note ?: return@LaunchedEffect
         if (!loaded || !dirty(base)) return@LaunchedEffect
         delay(700)
+        // While a title is being typed every pause would rename links, so links follow on exit.
         c.store.upsertNote(edited(base))
     }
     // flush on exit
@@ -110,9 +112,14 @@ fun NoteEditor(c: Cortex, id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) 
     DisposableEffect(id) {
         onDispose {
             val base = latest.value.first
-            if (base != null && latest.value.second && dirty(base)) {
-                val e = edited(base)
-                c.scope.launch { c.store.upsertNote(e) }
+            if (base != null && latest.value.second) {
+                val e = if (dirty(base)) edited(base) else null
+                val before = openedAs
+                c.scope.launch {
+                    if (e != null) c.store.upsertNote(e)
+                    val after = withContext(Dispatchers.IO) { c.store.noteSync(base.id) }?.title
+                    if (after != null) c.store.relink(before, after)
+                }
             }
         }
     }

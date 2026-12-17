@@ -45,6 +45,7 @@ import com.hermitech.cortexboard.llm.EngineState
 import com.hermitech.cortexboard.ui.screens.BoardsScreen
 import com.hermitech.cortexboard.ui.screens.BrainScreen
 import com.hermitech.cortexboard.ui.screens.BrainState
+import com.hermitech.cortexboard.ui.screens.ExecScreen
 import com.hermitech.cortexboard.ui.screens.NoteEditor
 import com.hermitech.cortexboard.ui.screens.SysScreen
 import com.hermitech.cortexboard.ui.screens.TasksScreen
@@ -55,6 +56,7 @@ enum class Tab(val label: String, val glyph: String, val accent: Color) {
     VAULT("VAULT", "▤", Neon.Cyan),
     TASKS("TASKS", "☐", Neon.Lime),
     BOARDS("BOARD", "▦", Neon.Amber),
+    EXEC("EXEC", "◈", Neon.Cyan),
     BRAIN("BRAIN", "◉", Neon.Magenta),
     SYS("SYS", "⚙", Neon.Dim),
 }
@@ -80,12 +82,14 @@ fun CortexRoot(c: Cortex) {
                     Tab.VAULT -> VaultScreen(c, onOpen = { openNote = it })
                     Tab.TASKS -> TasksScreen(c, onOpenNote = { openNote = it })
                     Tab.BOARDS -> BoardsScreen(c)
+                    Tab.EXEC -> ExecScreen(c, onOpenSys = { tab = Tab.SYS })
                     Tab.BRAIN -> BrainScreen(c, brain, onOpenSys = { tab = Tab.SYS })
                     Tab.SYS -> SysScreen(c)
                 }
             }
             val stats by remember { c.store.stats() }.collectAsState(initial = null)
-            BottomBar(tab, badges = mapOf(Tab.TASKS to (stats?.overdue ?: 0))) { tab = it; openNote = null }
+            val desk by c.desk.state.collectAsState()
+            BottomBar(tab, badges = mapOf(Tab.TASKS to (stats?.overdue ?: 0), Tab.EXEC to (desk.ledger?.ready?.size ?: 0))) { tab = it; openNote = null }
         }
     }
 }
@@ -147,10 +151,10 @@ private fun BottomBar(current: Tab, badges: Map<Tab, Int> = emptyMap(), onSelect
                 val badge = badges[t] ?: 0
                 Row(verticalAlignment = Alignment.Top) {
                     Text(t.glyph, color = if (sel) t.accent else Neon.Dim, style = MaterialTheme.typography.titleMedium)
-                    // Overdue count, so late tasks show from any screen.
+                    // Overdue tasks and decisions waiting, so they show from any screen.
                     if (badge > 0) Text(
                         if (badge > 9) "9+" else badge.toString(), color = Neon.Red, style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(start = 2.dp).semantics { contentDescription = "$badge overdue" },
+                        modifier = Modifier.padding(start = 2.dp).semantics { contentDescription = if (t == Tab.EXEC) "$badge waiting for you" else "$badge overdue" },
                     )
                 }
                 Text(t.label, color = if (sel) t.accent else Neon.Dim, style = MaterialTheme.typography.labelSmall)

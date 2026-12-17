@@ -88,17 +88,19 @@ fun SysScreen(c: Cortex) {
     val exportVault = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         c.scope.launch {
-            val files = c.store.exportMarkdown()
-            runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.use { os ->
+            val result = runCatching {
+                val files = c.store.exportMarkdown()
+                requireNotNull(ctx.contentResolver.openOutputStream(uri)) { "the file could not be opened" }.use { os ->
                     ZipOutputStream(os).use { zip ->
                         files.forEach { (path, content) ->
                             zip.putNextEntry(ZipEntry("CortexVault/$path")); zip.write(content.toByteArray()); zip.closeEntry()
                         }
                     }
                 }
+                files.size
             }
-            withContext(Dispatchers.Main) { Toast.makeText(ctx, "Exported ${files.size} notes", Toast.LENGTH_SHORT).show() }
+            val message = result.fold({ "Exported $it notes" }, { "Export failed: ${it.message}" })
+            withContext(Dispatchers.Main) { Toast.makeText(ctx, message, Toast.LENGTH_LONG).show() }
         }
     }
 

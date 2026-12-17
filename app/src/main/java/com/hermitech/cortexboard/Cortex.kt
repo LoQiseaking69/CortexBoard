@@ -8,6 +8,7 @@ import com.hermitech.cortexboard.agent.Organizer
 import com.hermitech.cortexboard.data.Note
 import com.hermitech.cortexboard.data.Prefs
 import com.hermitech.cortexboard.data.Store
+import com.hermitech.cortexboard.exec.ExecDesk
 import com.hermitech.cortexboard.llm.LlamaEngine
 import com.hermitech.cortexboard.mcp.McpBridgeServer
 import com.hermitech.cortexboard.mcp.McpHub
@@ -32,6 +33,7 @@ class Cortex(val app: Context) {
     val engine = LlamaEngine(app, prefs)
     val vault = VaultMcpServer(store)
     val hub = McpHub(store, vault)
+    val desk = ExecDesk(app, store, hub)
     val agent = Agent(engine, hub, prefs, store)
     val organizer = Organizer(engine, store, prefs)
     val bridge = McpBridgeServer(vault)
@@ -48,7 +50,7 @@ class Cortex(val app: Context) {
                         .onFailure { Log.e("Cortex", "bridge: ${it.message}") }
                 }
         }
-        scope.launch { runCatching { hub.refresh() } }
+        scope.launch { runCatching { hub.refresh(); desk.refresh() } }
         // warm the brain so the first chat doesn't pay the load cost
         if (prefs.value.preloadModel) scope.launch { if (engine.hasLocalModel()) engine.ensureLoaded() }
     }

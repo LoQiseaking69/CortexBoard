@@ -387,7 +387,7 @@ $versionCode = [int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 10)
 
 $tasks = @()
 if ($Clean) { $tasks += 'clean' }
-if (-not $SkipTests) { $tasks += 'testReleaseUnitTest' }
+if (-not $SkipTests) { $tasks += 'testDebugUnitTest' }
 $tasks += 'assembleRelease'
 try {
     # A lite APK must not pick up weights left over from an earlier bundled build. Parking happens

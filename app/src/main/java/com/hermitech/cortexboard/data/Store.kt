@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-private class CortexDb(ctx: Context) : SQLiteOpenHelper(ctx, "cortex.db", null, 2) {
+private class CortexDb(ctx: Context) : SQLiteOpenHelper(ctx, "cortex.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
         db.setForeignKeyConstraintsEnabled(true)
@@ -76,6 +76,12 @@ private class CortexDb(ctx: Context) : SQLiteOpenHelper(ctx, "cortex.db", null, 
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createChat(db)
+        if (oldVersion < 3) renumberCards(db)
+    }
+
+    /** Card positions came from a clock that wrapped every 25 days, so boards could scramble. Keep the true (id) order. */
+    private fun renumberCards(db: SQLiteDatabase) {
+        db.execSQL("UPDATE cards SET position = (SELECT COUNT(*) FROM cards c WHERE c.board_id = cards.board_id AND c.id <= cards.id)")
     }
 
     private fun createChat(db: SQLiteDatabase) {
@@ -314,6 +320,24 @@ class Store(private val context: Context) {
         )!!
     }
 
+    /** Saves a note and, if its title changed, points every [[link]] to the old title at the new one. */
+    fun saveNoteSync(note: Note, markUnorganized: Boolean = true): Long {
+        val before = noteSync(note.id)?.title
+        val id = upsertNoteSync(note, markUnorganized)
+        val after = noteSync(id)?.title
+        if (before != null && after != null) relinkSync(before, after)
+        return id
+    }
+
+    /** Points [[links]] at a renamed note's new title, unless another note has since taken the old one. */
+    fun relinkSync(before: String, after: String) {
+        if (before == after || (!before.equals(after, true) && noteByTitleSync(before) != null)) return
+        backlinksSync(before).forEach { n ->
+            upsertNoteSync(n.copy(body = WikiLinks.retarget(n.body, before, after)), markUnorganized = !n.organized)
+        }
+    }
+
+    suspend fun relink(before: String, after: String) = io { relinkSync(before, after) }
     suspend fun upsertNote(n: Note, markUnorganized: Boolean = true) = io { upsertNoteSync(n, markUnorganized) }
     suspend fun deleteNote(id: Long) = io { deleteNoteSync(id) }
     suspend fun togglePin(n: Note) = io { upsertNoteSync(n.copy(pinned = !n.pinned), markUnorganized = false) }
@@ -386,18 +410,25 @@ class Store(private val context: Context) {
 
     fun cards(boardId: Long): Flow<List<Card>> = observe { cardsSync(boardId) }
 
+    private fun nextPosition(boardId: Long): Int =
+        db.rawQuery("SELECT COALESCE(MAX(position), 0) + 1 FROM cards WHERE board_id = ?", arrayOf(boardId.toString()))
+            .use { c -> c.moveToFirst(); c.getInt(0) }
+
     fun addCardSync(card: Card): Long {
         val col = Card.COLUMNS.firstOrNull { it.equals(card.column, true) } ?: Card.COLUMNS.first()
         val id = db.insertOrThrow("cards", null, ContentValues().apply {
             put("board_id", card.boardId); put("col", col); put("title", card.title.trim())
-            put("body", card.body); put("position", System.currentTimeMillis().toInt() and 0x7fffffff)
+            put("body", card.body); put("position", nextPosition(card.boardId))
         })
         bump(); return id
     }
 
     fun moveCardSync(id: Long, column: String): Boolean {
         val col = Card.COLUMNS.firstOrNull { it.equals(column, true) } ?: return false
-        val n = db.update("cards", ContentValues().apply { put("col", col) }, "id = ?", arrayOf(id.toString()))
+        val boardId = db.rawQuery("SELECT board_id FROM cards WHERE id = ?", arrayOf(id.toString()))
+            .use { c -> if (c.moveToFirst()) c.getLong(0) else return false }
+        // A moved card joins the end of its new column.
+        val n = db.update("cards", ContentValues().apply { put("col", col); put("position", nextPosition(boardId)) }, "id = ?", arrayOf(id.toString()))
         bump(); return n > 0
     }
 
@@ -432,15 +463,16 @@ class Store(private val context: Context) {
     // ---------------------------------------------------------------- export
     /** Whole vault as a map of relative markdown paths → contents (Obsidian-compatible frontmatter). */
     suspend fun exportMarkdown(): Map<String, String> = io {
+        val used = mutableSetOf<String>()
         notesSync(limit = 100_000).associate { n ->
-            val safe = n.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val path = VaultPaths.unique("${VaultPaths.folder(n.folder)}/${VaultPaths.name(n.title)}", used)
             val fm = buildString {
                 append("---\n")
                 if (n.tags.isNotEmpty()) append("tags: [${n.tags.joinToString(", ")}]\n")
                 if (n.summary.isNotBlank()) append("summary: \"${n.summary.replace("\"", "'")}\"\n")
                 append("---\n\n")
             }
-            "${n.folder}/$safe.md" to fm + n.body
+            "$path.md" to fm + n.body
         }
     }
 }

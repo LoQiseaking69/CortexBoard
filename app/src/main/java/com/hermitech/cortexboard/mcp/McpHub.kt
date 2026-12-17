@@ -21,6 +21,7 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
     private val _status = MutableStateFlow<List<ServerStatus>>(emptyList())
     val status: StateFlow<List<ServerStatus>> = _status
     @Volatile private var tools: List<McpTool> = emptyList()
+    @Volatile private var ledger: Pair<McpToolProvider, Set<String>>? = null
     @Volatile private var routes: Map<String, Pair<McpToolProvider, String>> = emptyMap()
     // Network reads can't be interrupted, so refreshes don't hold a lock across them. Each one
     // builds its own result and only the newest refresh to finish may publish it.
@@ -40,6 +41,7 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
         }
         val local = vault.listTools()
         val newRoutes = local.associate { it.name to (vault as McpToolProvider to it.name) }.toMutableMap()
+        var newLedger: Pair<McpToolProvider, Set<String>>? = null
         val statuses = mutableListOf(ServerStatus("vault (local)", local.size))
         val remoteTools = newRemotes.map { (slug, client) ->
             async {
@@ -53,7 +55,9 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
                 emptyList()
             } else {
                 statuses += ServerStatus(client.name, list.size)
-                list.map { t ->
+                val names = list.map { it.name }.toSet()
+                if (ToolPolicy.LEDGER_MARKER in names && newLedger == null) newLedger = client to names
+                list.filter { ToolPolicy.visibleToBrain(it.name, names) }.map { t ->
                     val nsName = "${slug}__${t.name}"
                     newRoutes[nsName] = client to t.name
                     t.copy(name = nsName)
@@ -65,6 +69,7 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
             if (gen == generation.get()) {
                 remotes = newRemotes
                 routes = newRoutes
+                ledger = newLedger
                 tools = result
                 _status.value = statuses
             }
@@ -79,6 +84,15 @@ class McpHub(private val store: Store, val vault: VaultMcpServer) {
         val (provider, real) = routes[name] ?: return McpResult("unknown tool '$name'. Available: ${routes.keys.joinToString()}", true)
         return provider.callTool(real, args)
     }
+
+    /**
+     * Calls the C-suite ledger for the CEO's own screen. Kept apart from [call], which the brain
+     * uses, so a model can't approve a decision. Null when no uplink offers the tool.
+     */
+    suspend fun callLedger(tool: String, args: JSONObject): McpResult? =
+        ledger?.takeIf { tool in it.second }?.first?.callTool(tool, args)
+
+    fun ledgerOffers(tool: String): Boolean = ledger?.second?.contains(tool) == true
 
     companion object {
         fun slug(s: String) = McpNames.slug(s)
