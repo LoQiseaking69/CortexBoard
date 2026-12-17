@@ -141,6 +141,70 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
             store.upsertNoteSync(d.copy(body = d.body.trimEnd() + "\n- `$ts` " + a.getString("text")), markUnorganized = false)
             "logged to ${d.title}"
         },
+        tool("save_executive_brief", "Persist Frank's structured executive brief without authorizing external action.",
+            schema {
+                str("brief_id", "stable brief id from Frank", true)
+                str("subject", "brief subject", true)
+                str("objective", "decision or operating objective", true)
+                enumStr("role", "primary executive role", listOf("COO", "CFO", "CTO", "CMO", "CIO"), true)
+                enumStr("status", "brief lifecycle status", listOf("NEW", "IN_REVIEW", "APPROVED", "REJECTED"), true)
+                bool("approval_required", "whether explicit user approval is still required")
+                strList("evidence", "evidence lines with source and confidence")
+                strList("risks", "known risks or unresolved disagreements")
+                strList("next_actions", "owned next actions")
+            }) { a ->
+            val briefId = a.getString("brief_id").trim()
+            val title = "Executive Brief · $briefId"
+            val role = a.getString("role")
+            val body = buildString {
+                append("# ${a.getString("subject").trim()}\n\n")
+                append("- brief_id: `$briefId`\n- role: `$role`\n- status: `${a.getString("status")}`\n")
+                append("- approval: `${if (a.optBoolean("approval_required", true)) "required" else "not required"}`\n\n")
+                append("## Objective\n${a.getString("objective").trim()}\n")
+                appendSection("Evidence", a.textList("evidence"))
+                appendSection("Risks", a.textList("risks"))
+                appendSection("Next actions", a.textList("next_actions"))
+                append("\n> CortexBoard stores this brief; it does not authorize financial, legal, personnel, public, or irreversible external actions.\n")
+            }
+            val existing = store.noteByTitleSync(title)
+            val id = store.upsertNoteSync(
+                (existing ?: Note(title = title, folder = "Executive/Briefs"))
+                    .copy(body = body, folder = "Executive/Briefs", tags = listOf("executive", "brief", role.lowercase()), summary = a.getString("objective").trim().take(180)),
+                markUnorganized = false,
+            )
+            "saved executive brief `$briefId` as note $id"
+        },
+        tool("record_call_outcome", "Append a bounded, correlation-aware Frank/Vapi call outcome to a CortexBoard note.",
+            schema {
+                str("call_id", "Vapi call id", true)
+                str("summary", "call summary", true)
+                str("cortexboard_note_id", "related CortexBoard note id, if available")
+                str("cortexboard_task_id", "related CortexBoard task id")
+                bool("requires_confirmation", "true when the outcome is ambiguous or consequential")
+                strList("decisions", "explicit decisions extracted from the call")
+                strList("uncertainty", "ambiguous or unconfirmed statements")
+            }) { a ->
+            val noteId = a.optString("cortexboard_note_id").toLongOrNull()
+            val taskId = a.optString("cortexboard_task_id").trim()
+            if (noteId == null && taskId.isBlank()) return@tool "ERROR: provide cortexboard_note_id or cortexboard_task_id"
+            val existing = noteId?.let { store.noteSync(it) }
+            if (noteId != null && existing == null) return@tool "ERROR: note not found"
+            val confirmation = if (a.optBoolean("requires_confirmation", true)) "REQUIRED" else "not required"
+            val entry = buildString {
+                append("\n\n## Frank call outcome · `${a.getString("call_id")}`\n")
+                append("- task_id: `${taskId.ifBlank { "—" }}`\n")
+                append("- confirmation: `$confirmation`\n\n${a.getString("summary").trim()}\n")
+                appendSection("Explicit decisions", a.textList("decisions"))
+                appendSection("Uncertainty", a.textList("uncertainty"))
+            }
+            val target = existing ?: Note(
+                title = "Frank Call · ${a.getString("call_id").trim()}",
+                folder = "Executive/Calls",
+                tags = listOf("executive", "frank", "call"),
+            )
+            val savedId = store.upsertNoteSync(target.copy(body = target.body.trimEnd() + entry), markUnorganized = false)
+            "recorded call outcome on note $savedId; confirmation $confirmation"
+        },
     ).associateBy { it.tool.name }
 
     private fun tool(name: String, desc: String, schema: JSONObject, run: (JSONObject) -> String) =
@@ -187,6 +251,21 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
             is String -> v.split(',')
             else -> emptyList()
         }.map(WikiLinks::normalizeTag).filter { it.isNotBlank() }
+    }
+
+    private fun JSONObject.textList(key: String): List<String> {
+        val v = opt(key) ?: return emptyList()
+        return when (v) {
+            is JSONArray -> (0 until v.length()).map { v.optString(it) }
+            is String -> v.split('\n')
+            else -> emptyList()
+        }.map(String::trim).filter { it.isNotBlank() }.take(20)
+    }
+
+    private fun StringBuilder.appendSection(title: String, values: List<String>) {
+        if (values.isEmpty()) return
+        append("\n## $title\n")
+        values.forEach { append("- ").append(it.trim()).append('\n') }
     }
 
     private fun parseDue(s: String): Long? = when (s.trim().lowercase()) {

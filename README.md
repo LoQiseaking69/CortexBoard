@@ -39,7 +39,9 @@ Design choices for "slim + fast":
 
 ## MCP
 
-**Vault tools** (used by the brain, and served by the bridge): `search_notes`, `read_note`, `create_note`, `append_to_note`, `update_note`, `list_notes`, `vault_overview`, `get_backlinks`, `create_task`, `list_tasks`, `complete_task`, `create_card`, `move_card`, `list_board`, `daily_log`.
+**Vault tools** (used by the brain, and served by the bridge): `search_notes`, `read_note`, `create_note`, `append_to_note`, `update_note`, `list_notes`, `vault_overview`, `get_backlinks`, `create_task`, `list_tasks`, `complete_task`, `create_card`, `move_card`, `list_board`, `daily_log`, `save_executive_brief`, `record_call_outcome`.
+
+**Frank collaboration tools:** `save_executive_brief` persists a structured COO/CFO/CTO/CMO/CIO brief under `Executive/Briefs`, including evidence, risks, next actions, lifecycle status, and whether approval is still required. `record_call_outcome` appends a Vapi/Frank outcome to a referenced note, or creates an `Executive/Calls` note when only `cortexboard_task_id` is available; it preserves explicit decisions, uncertainty, and the `requires_confirmation` boundary. These tools store context only; they do not authorize calls, financial actions, public posts, or other irreversible actions.
 
 **Bridge** (SYS → MCP BRIDGE): serves the vault at `http://127.0.0.1:8765/mcp` (Streamable HTTP, JSON responses). Loopback only, bearer token required (auto-generated, rotatable). Browser requests from any non-loopback `Origin` are refused (the transport spec's DNS-rebinding guard), and requests are bounded (64 headers, 4 MB body, `Content-Length` required). From a PC:
 
