@@ -63,7 +63,7 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
                 strList("tags", "replace tags"); str("summary", "one-line summary")
             }) { a ->
             val n = store.noteByTitleSync(a.getString("title")) ?: return@tool "ERROR: note not found"
-            store.upsertNoteSync(n.copy(
+            store.saveNoteSync(n.copy(
                 title = a.optString("new_title").ifBlank { n.title },
                 folder = a.optString("folder").ifBlank { n.folder },
                 tags = if (a.has("tags")) a.strList("tags") else n.tags,
@@ -73,7 +73,7 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
         },
         tool("list_notes", "List notes, optionally filtered by folder or tag.",
             schema { str("folder", "folder filter"); str("tag", "tag filter"); int("limit", "default 30") }) { a ->
-            val list = store.notesSync(a.optString("folder").ifBlank { null }, a.optString("tag").ifBlank { null }, a.optInt("limit", 30))
+            val list = store.notesSync(a.optString("folder").ifBlank { null }, a.optString("tag").ifBlank { null }, a.optInt("limit", 30).coerceIn(1, 200))
             if (list.isEmpty()) "no notes" else list.joinToString("\n") { "- ${it.title} [${it.folder}]" + if (it.summary.isNotBlank()) " — ${it.summary}" else "" }
         },
         tool("vault_overview", "Folders, top tags and counts. Call first when you need to know how the vault is organized.", schema { }) { _ ->
@@ -146,8 +146,8 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
                 str("brief_id", "stable brief id from Frank", true)
                 str("subject", "brief subject", true)
                 str("objective", "decision or operating objective", true)
-                enumStr("role", "primary executive role", listOf("COO", "CFO", "CTO", "CMO", "CIO"), true)
-                enumStr("status", "brief lifecycle status", listOf("NEW", "IN_REVIEW", "APPROVED", "REJECTED"), true)
+                enumStr("role", "primary executive role", SEATS, true)
+                enumStr("status", "brief lifecycle status", BRIEF_STATUS, true)
                 bool("approval_required", "whether explicit user approval is still required")
                 strList("evidence", "evidence lines with source and confidence")
                 strList("risks", "known risks or unresolved disagreements")
@@ -155,10 +155,11 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
             }) { a ->
             val briefId = a.getString("brief_id").trim()
             val title = "Executive Brief · $briefId"
-            val role = a.getString("role")
+            val role = a.oneOf("role", SEATS)
+            val status = a.oneOf("status", BRIEF_STATUS)
             val body = buildString {
                 append("# ${a.getString("subject").trim()}\n\n")
-                append("- brief_id: `$briefId`\n- role: `$role`\n- status: `${a.getString("status")}`\n")
+                append("- brief_id: `$briefId`\n- role: `$role`\n- status: `$status`\n")
                 append("- approval: `${if (a.optBoolean("approval_required", true)) "required" else "not required"}`\n\n")
                 append("## Objective\n${a.getString("objective").trim()}\n")
                 appendSection("Evidence", a.textList("evidence"))
@@ -168,7 +169,7 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
             }
             val existing = store.noteByTitleSync(title)
             val id = store.upsertNoteSync(
-                (existing ?: Note(title = title, folder = "Executive/Briefs"))
+                (existing ?: Note(title = title, folder = "Executive/Briefs", organized = true))
                     .copy(body = body, folder = "Executive/Briefs", tags = listOf("executive", "brief", role.lowercase()), summary = a.getString("objective").trim().take(180)),
                 markUnorganized = false,
             )
@@ -189,19 +190,24 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
             if (noteId == null && taskId.isBlank()) return@tool "ERROR: provide cortexboard_note_id or cortexboard_task_id"
             val existing = noteId?.let { store.noteSync(it) }
             if (noteId != null && existing == null) return@tool "ERROR: note not found"
+            val callId = a.getString("call_id").trim()
+            val heading = "## Frank call outcome · `$callId`"
             val confirmation = if (a.optBoolean("requires_confirmation", true)) "REQUIRED" else "not required"
             val entry = buildString {
-                append("\n\n## Frank call outcome · `${a.getString("call_id")}`\n")
+                append("\n\n$heading\n")
                 append("- task_id: `${taskId.ifBlank { "—" }}`\n")
                 append("- confirmation: `$confirmation`\n\n${a.getString("summary").trim()}\n")
                 appendSection("Explicit decisions", a.textList("decisions"))
                 appendSection("Uncertainty", a.textList("uncertainty"))
             }
-            val target = existing ?: Note(
-                title = "Frank Call · ${a.getString("call_id").trim()}",
+            val title = "Frank Call · $callId"
+            val target = existing ?: store.noteByTitleSync(title) ?: Note(
+                title = title,
                 folder = "Executive/Calls",
                 tags = listOf("executive", "frank", "call"),
+                organized = true,
             )
+            if (target.body.contains(heading)) return@tool "call $callId is already recorded on note ${target.id}"
             val savedId = store.upsertNoteSync(target.copy(body = target.body.trimEnd() + entry), markUnorganized = false)
             "recorded call outcome on note $savedId; confirmation $confirmation"
         },
@@ -241,6 +247,9 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
         }
     }
 
+    private fun JSONObject.oneOf(key: String, allowed: List<String>): String =
+        getString(key).trim().uppercase().also { require(it in allowed) { "$key must be one of ${allowed.joinToString(", ")}" } }
+
     private fun snippet(n: Note): String =
         (n.summary.ifBlank { n.body }).replace(Regex("\\s+"), " ").take(140)
 
@@ -273,5 +282,10 @@ class VaultMcpServer(private val store: Store) : McpToolProvider {
         "today" -> LocalDate.now().toEpochDay()
         "tomorrow" -> LocalDate.now().plusDays(1).toEpochDay()
         else -> runCatching { LocalDate.parse(s.trim()).toEpochDay() }.getOrNull()
+    }
+
+    private companion object {
+        val SEATS = listOf("COO", "CFO", "CTO", "CPO", "CMO", "CRO", "CIO", "CISO", "GC", "CHRO")
+        val BRIEF_STATUS = listOf("NEW", "IN_REVIEW", "APPROVED", "REJECTED")
     }
 }

@@ -22,7 +22,7 @@ android {
         minSdk = 28
         targetSdk = 36
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
+        versionName = (project.findProperty("versionName") as String?) ?: rootProject.file("VERSION").readText().trim()
 
         buildConfigField("String", "MODEL_NAME", "\"$modelName\"")
         buildConfigField("String", "LLAMA_TAG", "\"$llamaTag\"")
@@ -102,7 +102,12 @@ android {
     }
 
     // JVM unit tests (app/src/test) cover the parsing, MCP and HTTP logic; android.jar stubs return defaults.
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions { unitTests {
+        isReturnDefaultValues = true
+        isIncludeAndroidResources = true
+        // The same Maven Central address Gradle uses, so builds need only one host allowed.
+        all { it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2") }
+    } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -129,4 +134,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM tests (android.jar only ships stubs).
     testImplementation("org.json:json:20240303")
+    // Real SQLite, Context and Compose on the JVM, for the store, the vault tools and the screens.
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

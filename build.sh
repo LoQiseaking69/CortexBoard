@@ -288,7 +288,7 @@ chmod +x ./gradlew
 VERSION="$(tr -d ' \n' < VERSION)"
 tasks=()
 (( CLEAN )) && tasks+=(clean)
-(( SKIP_TESTS )) || tasks+=(testReleaseUnitTest)
+(( SKIP_TESTS )) || tasks+=(testDebugUnitTest)
 tasks+=(assembleRelease)
 run_gradle "${tasks[@]}" --console=plain \
   -PmodelName="$BUILD_MODEL_NAME" -PmodelUrl="$MODEL_URL" \

@@ -7,6 +7,7 @@ import com.hermitech.cortexboard.llm.GenParams
 import com.hermitech.cortexboard.llm.LlamaEngine
 import com.hermitech.cortexboard.mcp.McpHub
 import com.hermitech.cortexboard.mcp.McpTool
+import com.hermitech.cortexboard.mcp.ToolPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -40,7 +41,8 @@ class Agent(
 
     suspend fun run(history: List<ChatTurn>, onEvent: (AgentEvent) -> Unit): String {
         val s = prefs.value
-        val tools = hub.tools()
+        // Leave at least half of the context for the conversation and the reply.
+        val tools = ToolPolicy.fit(hub.tools(), (s.nCtx - s.maxTokens) / 2)
         val system = systemPrompt(tools)
         val working = history.map { ChatML.Msg(it.role, it.content) }.toMutableList()
 
