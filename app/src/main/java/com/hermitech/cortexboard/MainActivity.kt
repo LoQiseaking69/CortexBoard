@@ -23,6 +23,10 @@ class MainActivity : ComponentActivity() {
         setContent { CortexTheme { CortexRoot(cortex) } }
     }
 
+    // The live feed polls only while the app is on screen, so it costs nothing in the background.
+    override fun onStart() { super.onStart(); if (CrashGuard.pending(this) == null) Cortex.get(this).live.resume() }
+    override fun onStop() { Cortex.get(this).live.pause(); super.onStop() }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

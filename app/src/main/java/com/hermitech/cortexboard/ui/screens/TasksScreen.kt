@@ -72,6 +72,10 @@ fun TasksScreen(c: Cortex, onOpenNote: (Long) -> Unit) {
         }
     })
     val preview = if (input.isBlank()) null else TaskSyntax.parse(input, LocalDate.now())
+    var agents by rememberSaveable { mutableStateOf(false) }
+    val desk by c.desk.state.collectAsState()
+    val live by c.live.state.collectAsState()
+    val agentOpen = desk.ledger?.agentActions?.values?.sumOf { it.size } ?: 0
 
     fun add() {
         val parsed = TaskSyntax.parse(input, LocalDate.now())
@@ -85,6 +89,14 @@ fun TasksScreen(c: Cortex, onOpenNote: (Long) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            NeonChip("☐ YOURS · ${tasks.count { !it.done }}", !agents, Neon.Lime) { agents = false }
+            NeonChip("◆ AGENTS · $agentOpen", agents, Neon.Magenta) { agents = true }
+        }
+        if (agents) {
+            AgentTaskList(desk.ledger, live.seats.associate { it.seat to it.agent }, desk.connected)
+            return@Column
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TermField(input, { input = it }, "+ task   (!0-3  @list  ^fri ^+3d)", Modifier.weight(1f), accent = Neon.Lime, onSubmit = ::add)
             Spacer(Modifier.width(6.dp))

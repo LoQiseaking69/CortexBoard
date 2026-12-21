@@ -51,9 +51,18 @@ fun BoardsScreen(c: Cortex) {
     val cards by remember(board?.id) { board?.let { c.store.cards(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
 
+    var csuite by rememberSaveable { mutableStateOf(false) }
+    val desk by c.desk.state.collectAsState()
+    val live by c.live.state.collectAsState()
+
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         LazyRow(verticalAlignment = Alignment.CenterVertically) {
-            items(boards, key = { it.id }) { b -> NeonChip("▦ ${b.name}", b.id == board?.id, Neon.Amber) { selected = b.id } }
+            item(key = "csuite") { NeonChip("◆ C-SUITE", csuite, Neon.Magenta) { csuite = true } }
+            items(boards, key = { it.id }) { b -> NeonChip("▦ ${b.name}", !csuite && b.id == board?.id, Neon.Amber) { csuite = false; selected = b.id } }
+        }
+        if (csuite) {
+            AgentBoard(desk.ledger, live.seats.associate { it.seat to it.agent })
+            return@Column
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TermField(newBoard, { newBoard = it }, "new board", Modifier.weight(1f), accent = Neon.Amber)
