@@ -1,0 +1,165 @@
+{
+ "entries": [
+  {
+   "seq": 1766287800000000,
+   "at": "2026-12-21T03:30:00.000Z",
+   "agent": "frank",
+   "kind": "inbound",
+   "summary": "QUO INBOUND from +15555550123: Hi, is the IDE out?",
+   "ref": "IN-1",
+   "ok": true
+  },
+  {
+   "seq": 1766287900000000,
+   "at": "2026-12-21T03:31:40.000Z",
+   "agent": "claude",
+   "seat": "CTO",
+   "kind": "note",
+   "state": "started",
+   "summary": "Building the LIVE tab",
+   "ref": "A-22",
+   "ok": true
+  },
+  {
+   "seq": 1766288000000000,
+   "at": "2026-12-21T03:33:20.000Z",
+   "agent": "hermes_cmo",
+   "seat": "CMO",
+   "kind": "read",
+   "tool": "list_actions",
+   "summary": "list_actions owner CMO \u2192 1 item",
+   "ok": true
+  },
+  {
+   "seq": 1766288100000000,
+   "at": "2026-12-21T03:35:00.000Z",
+   "agent": "manus",
+   "seat": "CFO",
+   "kind": "write",
+   "tool": "update_action",
+   "summary": "update_action A-16 \u00b7 status in_progress \u2192 A-16 in_progress",
+   "ref": "A-16",
+   "ok": true
+  },
+  {
+   "seq": 1766288200000000,
+   "at": "2026-12-21T03:36:40.000Z",
+   "agent": "chatgpt",
+   "seat": "CHRO",
+   "kind": "write",
+   "tool": "add_position",
+   "summary": "add_position D-4 \u00b7 seat CTO \u2192 claude doesn't hold that seat",
+   "ok": false
+  },
+  {
+   "seq": 1766288300000000,
+   "at": "2026-12-21T03:38:20.000Z",
+   "agent": "claude",
+   "seat": "CTO",
+   "kind": "note",
+   "state": "blocked",
+   "summary": "Waiting on the Railway deploy",
+   "ref": "A-22",
+   "ok": false
+  }
+ ],
+ "next": 1766288300000000,
+ "more": false,
+ "seats": [
+  {
+   "seat": "COO",
+   "agent": "claude",
+   "last_at": "2026-12-21T03:20:00.000Z",
+   "last": "operating_review",
+   "working_on": null,
+   "pace": 4
+  },
+  {
+   "seat": "CFO",
+   "agent": "manus",
+   "last_at": "2026-12-21T03:35:00.000Z",
+   "last": "update_action A-16",
+   "working_on": {
+    "text": "Pricing the ChatGPT plan",
+    "state": "progress",
+    "at": "2026-12-21T03:34:00.000Z",
+    "ref": "A-16"
+   },
+   "pace": 6
+  },
+  {
+   "seat": "CTO",
+   "agent": "claude",
+   "last_at": "2026-12-21T03:38:20.000Z",
+   "last": "Waiting on the Railway deploy",
+   "working_on": {
+    "text": "Waiting on the Railway deploy",
+    "state": "blocked",
+    "at": "2026-12-21T03:38:20.000Z",
+    "ref": "A-22"
+   },
+   "pace": 22
+  },
+  {
+   "seat": "CPO",
+   "agent": "hermes_cpo",
+   "last_at": null,
+   "last": null,
+   "working_on": null,
+   "pace": 0
+  },
+  {
+   "seat": "CMO",
+   "agent": "hermes_cmo",
+   "last_at": "2026-12-21T03:33:20.000Z",
+   "last": "list_actions owner CMO",
+   "working_on": {
+    "text": "Drafting the LIVE tab launch post",
+    "state": "started",
+    "at": "2026-12-21T03:33:00.000Z",
+    "ref": "A-30"
+   },
+   "pace": 3
+  },
+  {
+   "seat": "CRO",
+   "agent": "hermes",
+   "last_at": null,
+   "last": null,
+   "working_on": null,
+   "pace": 0
+  },
+  {
+   "seat": "CIO",
+   "agent": "manus",
+   "last_at": "2026-12-21T01:00:00.000Z",
+   "last": "seat_inbox",
+   "working_on": null,
+   "pace": 1
+  },
+  {
+   "seat": "CISO",
+   "agent": "hermes_ciso",
+   "last_at": null,
+   "last": null,
+   "working_on": null,
+   "pace": 0
+  },
+  {
+   "seat": "GC",
+   "agent": "manus",
+   "last_at": null,
+   "last": null,
+   "working_on": null,
+   "pace": 0
+  },
+  {
+   "seat": "CHRO",
+   "agent": "chatgpt",
+   "last_at": "2026-12-21T03:36:40.000Z",
+   "last": "add_position D-4",
+   "working_on": null,
+   "pace": 2
+  }
+ ]
+}

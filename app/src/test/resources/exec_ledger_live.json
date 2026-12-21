@@ -1,0 +1,302 @@
+{
+ "version": 1,
+ "revision": 13,
+ "seq": {
+  "D": 3,
+  "A": 2,
+  "O": 1,
+  "R": 1,
+  "B": 1
+ },
+ "decisions": [
+  {
+   "context": "The pilot customer wants a fixed price by Friday.",
+   "category": "financial",
+   "impact": "high",
+   "sponsor": "CFO",
+   "options": [
+    "Offer a fixed pilot price",
+    "Keep hourly billing"
+   ],
+   "recommendation": "Offer a fixed pilot price, capped at 40 hours",
+   "undo": "Return to hourly after the pilot",
+   "title": "Price the pilot",
+   "due": "2026-12-18",
+   "id": "D-1",
+   "status": "ready",
+   "required": [
+    "CFO",
+    "GC",
+    "COO"
+   ],
+   "positions": [
+    {
+     "seat": "CFO",
+     "stance": "support_with_conditions",
+     "reasoning": "Covers cost with a 20% buffer.",
+     "conditions": [
+      "Cap at 40 hours"
+     ],
+     "evidence": [],
+     "by": "claude",
+     "at": "2026-12-17T15:00:00.000Z"
+    },
+    {
+     "seat": "GC",
+     "stance": "support",
+     "reasoning": "Standard terms cover it.",
+     "conditions": [],
+     "evidence": [],
+     "by": "claude",
+     "at": "2026-12-17T15:00:00.000Z"
+    },
+    {
+     "seat": "COO",
+     "stance": "oppose",
+     "reasoning": "The team is full until January.",
+     "conditions": [],
+     "evidence": [],
+     "by": "claude",
+     "at": "2026-12-17T15:00:00.000Z"
+    }
+   ],
+   "created_by": "claude",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z"
+  },
+  {
+   "context": "The pilot customer wants a fixed price by Friday.",
+   "category": "security",
+   "impact": "medium",
+   "sponsor": "CISO",
+   "options": [
+    "Offer a fixed pilot price",
+    "Keep hourly billing"
+   ],
+   "recommendation": "Offer a fixed pilot price, capped at 40 hours",
+   "undo": "Return to hourly after the pilot",
+   "title": "Adopt passkeys",
+   "id": "D-2",
+   "status": "in_review",
+   "required": [
+    "CISO",
+    "CTO"
+   ],
+   "positions": [],
+   "created_by": "claude",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z"
+  },
+  {
+   "context": "The pilot customer wants a fixed price by Friday.",
+   "category": "operations",
+   "impact": "low",
+   "sponsor": "COO",
+   "options": [
+    "Offer a fixed pilot price",
+    "Keep hourly billing"
+   ],
+   "recommendation": "Offer a fixed pilot price, capped at 40 hours",
+   "undo": "Return to hourly after the pilot",
+   "title": "Old idea",
+   "id": "D-3",
+   "status": "rejected",
+   "required": [
+    "COO"
+   ],
+   "positions": [],
+   "created_by": "claude",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z",
+   "resolution": {
+    "outcome": "rejected",
+    "words": "Not now",
+    "via": "ceo",
+    "at": "2026-12-17T15:00:00.000Z",
+    "missing_reviews": [
+     "COO"
+    ]
+   }
+  }
+ ],
+ "actions": [
+  {
+   "title": "Sign the pilot agreement",
+   "owner": "CEO",
+   "due": "2026-12-16",
+   "note": "",
+   "id": "A-1",
+   "status": "open",
+   "created_by": "claude",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z"
+  },
+  {
+   "title": "Ship release notes",
+   "owner": "CTO",
+   "due": "2026-12-15",
+   "note": "",
+   "id": "A-2",
+   "status": "open",
+   "created_by": "claude",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z"
+  },
+  {
+   "id": "A-21",
+   "title": "Seat-per-agent lineup + soul.md registry",
+   "owner": "CTO",
+   "due": "2026-12-30",
+   "status": "in_progress",
+   "note": "Registry and souls shipped; seeding next.",
+   "created_by": "frank",
+   "created_at": "2026-12-20T17:48:08Z",
+   "updated_at": "2026-12-21T03:40:00Z"
+  },
+  {
+   "id": "A-12",
+   "title": "ChatGPT onboarding for CHRO",
+   "owner": "CHRO",
+   "due": "2026-12-23",
+   "status": "blocked",
+   "note": "Waits on the ChatGPT seat token.",
+   "created_by": "claude",
+   "created_at": "2026-12-19T12:46:34Z",
+   "updated_at": "2026-12-19T20:32:18Z"
+  },
+  {
+   "id": "A-30",
+   "title": "Draft the LIVE tab launch post",
+   "owner": "CMO",
+   "status": "open",
+   "note": "",
+   "created_by": "hermes_cmo",
+   "created_at": "2026-12-21T03:00:00Z",
+   "updated_at": "2026-12-21T03:00:00Z"
+  },
+  {
+   "id": "A-6",
+   "title": "Set up twice-daily check-ins",
+   "owner": "CIO",
+   "status": "done",
+   "note": "Active weekdays 7:30 and 17:00.",
+   "created_by": "frank",
+   "created_at": "2026-12-18T09:44:20Z",
+   "updated_at": "2026-12-18T10:20:23Z"
+  }
+ ],
+ "objectives": [
+  {
+   "title": "Land three paying pilots",
+   "seat": "CRO",
+   "due": "2027-03-31",
+   "key_results": [
+    {
+     "name": "Pilots",
+     "start": 0,
+     "target": 3,
+     "unit": "",
+     "current": 1
+    }
+   ],
+   "id": "O-1",
+   "status": "active",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z"
+  }
+ ],
+ "risks": [
+  {
+   "title": "One person holds every key",
+   "seat": "CISO",
+   "likelihood": 3,
+   "impact": 5,
+   "mitigation": "Set up a recovery contact",
+   "id": "R-1",
+   "status": "open",
+   "created_at": "2026-12-17T15:00:00.000Z",
+   "updated_at": "2026-12-17T15:00:00.000Z"
+  }
+ ],
+ "messages": [
+  {
+   "id": "M-30",
+   "from": "CTO",
+   "text": "LIVE tab is in the new APK.",
+   "urgency": "urgent",
+   "created_at": "2026-12-21T03:41:00Z",
+   "reply_to": "SM-17"
+  }
+ ],
+ "briefs": [
+  {
+   "subject": "Pilot market",
+   "objective": "Decide where to pilot",
+   "seat": "CMO",
+   "evidence": [
+    {
+     "source": "example.com",
+     "finding": "Demand is up",
+     "confidence": "supported"
+    }
+   ],
+   "risks": [
+    "Small sample"
+   ],
+   "next_actions": [
+    "Interview five users"
+   ],
+   "id": "B-1",
+   "created_at": "2026-12-17T15:00:00.000Z"
+  }
+ ],
+ "as_of": "2026-12-17",
+ "work_orders": [
+  {
+   "id": "W-1",
+   "seat": "CTO",
+   "specialist": "code-reviewer",
+   "brief": "Review the activity feed change\nDetails\u2026",
+   "acceptance": [
+    "file and line"
+   ],
+   "status": "submitted",
+   "round": 1,
+   "action_id": "A-21",
+   "evidence": [],
+   "created_by": "claude",
+   "created_at": "2026-12-21T03:10:00Z",
+   "updated_at": "2026-12-21T03:20:00Z"
+  }
+ ],
+ "seat_messages": [
+  {
+   "id": "SM-17",
+   "to": "CTO",
+   "from": "EA",
+   "text": "Organize all agent tasks into the right tabs.",
+   "urgency": "normal",
+   "created_at": "2026-12-20T18:33:18Z"
+  },
+  {
+   "id": "SM-1",
+   "to": "CIO",
+   "from": "EA",
+   "text": "Set up your check-ins.",
+   "urgency": "normal",
+   "created_at": "2026-12-18T10:17:07Z",
+   "read_at": "2026-12-18T10:20:00Z",
+   "read_by": "manus"
+  }
+ ],
+ "inbound": [
+  {
+   "id": "IN-1",
+   "channel": "quo",
+   "from": "+15555550123",
+   "text": "Hi, is the IDE out?",
+   "label": "QUO INBOUND from +15555550123: Hi, is the IDE out?",
+   "created_at": "2026-12-21T03:30:00Z"
+  }
+ ]
+}

@@ -9,6 +9,7 @@ import com.hermitech.cortexboard.data.Note
 import com.hermitech.cortexboard.data.Prefs
 import com.hermitech.cortexboard.data.Store
 import com.hermitech.cortexboard.exec.ExecDesk
+import com.hermitech.cortexboard.exec.LiveDesk
 import com.hermitech.cortexboard.llm.LlamaEngine
 import com.hermitech.cortexboard.mcp.McpBridgeServer
 import com.hermitech.cortexboard.mcp.McpHub
@@ -34,6 +35,7 @@ class Cortex(val app: Context) {
     val vault = VaultMcpServer(store)
     val hub = McpHub(store, vault)
     val desk = ExecDesk(app, store, hub)
+    val live = LiveDesk(hub, desk, scope)
     val agent = Agent(engine, hub, prefs, store)
     val organizer = Organizer(engine, store, prefs)
     val bridge = McpBridgeServer(vault)
