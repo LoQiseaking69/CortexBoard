@@ -81,6 +81,12 @@ class LiveScreenTest {
         rule.onNodeWithText("Watch every seat work, live").assertIsDisplayed()
     }
 
+    @Test fun anOlderServerSaysToUpdateNotToConnect() {
+        show(LiveState(supported = false, error = "This Frank server doesn't have the live feed yet."))
+        rule.onNodeWithText("This Frank server doesn't have the live feed yet.").assertIsDisplayed()
+        rule.onAllNodesWithText("Watch every seat work, live").assertCountEquals(0)
+    }
+
     @Test fun agentTasksAreGroupedBySeatAndMarked() {
         rule.setContent { CortexTheme { CyberBackground { AgentTaskList(ledger, page.seats.associate { it.seat to it.agent }, true) } } }
         rule.onNodeWithText("◆ CTO").assertIsDisplayed()

@@ -55,7 +55,7 @@ curl -s http://127.0.0.1:8765/mcp -H "Authorization: Bearer $TOKEN" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-**Uplinks** (SYS → MCP UPLINKS): add any Streamable-HTTP MCP server (HTTPS, or plain HTTP to `127.0.0.1`/`localhost` only; SYS says why a URL is refused). Its tools appear to the brain as `<server>__<tool>`; servers whose names collide get `_2`, `_3` suffixes. Uplink tools are offered to the brain only while their descriptions fit in half of its context window. Responses are capped at 4 MB, and an expired session is re-initialised and the call retried once.
+**Uplinks** (SYS → MCP UPLINKS): one-tap presets fill in the address for Frank's C-suite server and for NOMAD OS (0.4.0 or later, on the same phone); you paste the token. Or add any Streamable-HTTP MCP server (HTTPS, or plain HTTP to `127.0.0.1`/`localhost` only; SYS says why a URL is refused). Its tools appear to the brain as `<server>__<tool>`; servers whose names collide get `_2`, `_3` suffixes. Uplink tools are offered to the brain only while their descriptions fit in half of its context window. Responses are capped at 4 MB, and an expired session is re-initialised and the call retried once.
 
 ## Build
 
