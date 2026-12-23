@@ -127,6 +127,8 @@ fun LiveContent(live: LiveState, ledger: ExecLedger?, actions: LiveActions, now:
             },
         )
         live.error?.let { Text(it, color = Neon.Amber, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp)) }
+        // The server is connected but too old for the feed: the line above says what to do.
+        if (!live.supported && live.entries.isEmpty()) return@Column
         if (!live.connected && live.entries.isEmpty()) {
             NeonPanel(Modifier.fillMaxWidth(), accent = Neon.Amber) {
                 Text("Watch every seat work, live", color = Neon.Text, style = MaterialTheme.typography.titleSmall)

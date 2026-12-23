@@ -120,7 +120,9 @@ class LiveDesk(private val hub: McpHub, private val desk: ExecDesk, private val 
         hub.tools()
         val before = _state.value
         val args = JSONObject().put("limit", 200).also { a -> before.cursor?.let { a.put("since", it) } }
-        val result = hub.callLedger("activity_feed", args)
+        // The tool list is cached. When the feed isn't in it, read the list again, so a Frank server that
+        // was updated or came back while the app was open is picked up without a restart.
+        val result = hub.callLedger("activity_feed", args) ?: run { hub.refresh(); hub.callLedger("activity_feed", args) }
         if (result == null) {
             // No uplink, or one whose server predates the live feed.
             val olderServer = hub.ledgerOffers("export_ledger")

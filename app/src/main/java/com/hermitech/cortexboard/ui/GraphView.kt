@@ -18,11 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -85,7 +87,18 @@ private fun layout(g: Store.GraphData): Layout {
     return Layout(ids.withIndex().associate { it.value to Offset(xs[it.index], ys[it.index]) }, degree)
 }
 
-@OptIn(ExperimentalTextApi::class)
+/**
+ * Draws a node's label, or nothing when it would land outside the canvas. The text is measured on its
+ * own first: drawText(measurer, …) sizes the text to the space right of and below [at], and throws
+ * once panning or zooming has moved [at] past the edge.
+ */
+internal fun DrawScope.drawNodeLabel(measurer: TextMeasurer, label: String, at: Offset, style: TextStyle) {
+    if (at.x >= size.width || at.y >= size.height) return
+    val text = measurer.measure(label, style, softWrap = false, maxLines = 1)
+    if (at.x + text.size.width <= 0f || at.y + text.size.height <= 0f) return
+    drawText(text, topLeft = at)
+}
+
 @Composable
 fun GraphView(c: Cortex, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
     val data by remember { c.store.graph() }.collectAsState(initial = Store.GraphData(emptyList(), emptyList(), emptyMap()))
@@ -107,6 +120,7 @@ fun GraphView(c: Cortex, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) 
         val l = lay
         Canvas(
             Modifier.fillMaxSize()
+                .clipToBounds() // a panned graph stays inside its panel
                 .pointerInput(Unit) {
                     detectTransformGestures { _, p, z, _ -> zoom = (zoom * z).coerceIn(0.25f, 4f); pan += p }
                 }
@@ -137,7 +151,7 @@ fun GraphView(c: Cortex, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) 
                 drawCircle(Neon.Void, radius = r, center = sp, style = Stroke(width = 1.5f))
                 if (deg > 0 || zoom > 1.3f) {
                     val label = if (title.length > 22) title.take(21) + "…" else title
-                    drawText(measurer, label, topLeft = sp + Offset(r + 4f, -r), style = labelStyle)
+                    drawNodeLabel(measurer, label, sp + Offset(r + 4f, -r), labelStyle)
                 }
             }
         }

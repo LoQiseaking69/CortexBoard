@@ -110,6 +110,7 @@ fun NeonChip(text: String, selected: Boolean = false, accent: Color = Neon.Cyan,
             .border(1.dp, if (selected) accent else Neon.Faint, ChipShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(text, color = if (selected) accent else Neon.Dim, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
