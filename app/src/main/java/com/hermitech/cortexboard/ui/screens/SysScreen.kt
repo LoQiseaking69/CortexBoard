@@ -240,12 +240,25 @@ fun SysScreen(c: Cortex) {
     }
 }
 
+private const val FRANK_URL = "https://gateway-production-0f69f648.up.railway.app/mcp"
+/** NOMAD OS's local API on the same phone (NOMAD OS 0.4.0 or later). */
+private const val NOMAD_URL = "http://127.0.0.1:8791/mcp"
+
 @Composable
 private fun AddServer(onAdd: (McpServerConfig) -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     NeonPanel(Modifier.fillMaxWidth().padding(top = 4.dp), accent = Neon.Faint) {
+        // Presets for HermiTech's own servers; the token is still pasted in by hand.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NeonChip("◆ FRANK C-SUITE", accent = Neon.Magenta) { name = "frank"; url = FRANK_URL }
+            NeonChip("◇ NOMAD OS", accent = Neon.Lime) { name = "nomad"; url = NOMAD_URL }
+        }
+        if (url == NOMAD_URL) Text("In NOMAD OS: Agents → API → switch it on, then issue the CortexBoard token and paste it below.",
+            color = Neon.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 2.dp))
+        if (url == FRANK_URL) Text("Paste your CEO token to approve in EXEC, or the read-only CortexBoard token to only watch.",
+            color = Neon.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 2.dp))
         TermField(name, { name = it }, "name", Modifier.fillMaxWidth())
         TermField(url, { url = it }, "https://host/mcp (streamable http)", Modifier.fillMaxWidth().padding(top = 4.dp))
         TermField(token, { token = it }, "bearer token (optional)", Modifier.fillMaxWidth().padding(top = 4.dp))
